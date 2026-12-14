@@ -8,6 +8,10 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_psram.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+
+#include "display.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -54,4 +58,19 @@ void app_main(void)
              (unsigned)prompt_len, (int)shown, system_prompt_start);
 
     ESP_LOGI(TAG, "Секрети з %s, Wi-Fi: %s", SECRETS_SOURCE, WIFI_SSID);
+
+    if (display_init() != ESP_OK) {
+        ESP_LOGE(TAG, "Екран не запустився");
+        return;
+    }
+
+    // Тестовий режим екрана (задача 07): спокій і три Стани по черзі, щосекунди.
+    for (int step = 0;; step = (step + 1) % 4) {
+        if (step == 0) {
+            display_show_idle();
+        } else {
+            display_show_phase((ui_phase_t)(step - 1));
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
 }

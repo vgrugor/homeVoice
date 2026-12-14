@@ -14,6 +14,7 @@ cp main/secrets.example.h main/secrets.h    # і вписати Wi-Fi та кл�
 
 ```bash
 source ~/.espressif/tools/activate_idf_v6.1.1.sh
+unset IDF_COMPONENT_LOCAL_STORAGE_URL    # EIM вказує тут локальну папку, і LVGL не завантажується з реєстру
 cd firmware
 idf.py build
 idf.py -p /dev/cu.ВАШ_ПОРТ flash monitor      # вихід: Ctrl+]
@@ -24,6 +25,16 @@ idf.py -p /dev/cu.ВАШ_ПОРТ flash monitor      # вихід: Ctrl+]
 ## Що вбудовано в прошивку
 
 - `tools/llm-eval/system_prompt.md` — системна інструкція Alexa. Її ж перевіряють скрипти в `tools/llm-eval`.
+- `assets/fonts/Montserrat-SemiBold.ttf` — шрифт підписів з кирилицею (SIL OFL, див. `assets/fonts/OFL.txt`).
+
+## Компоненти
+
+| Компонент | Що робить |
+| --- | --- |
+| `components/ui` | обличчя Alexa й Стани на LVGL, без заліза; його ж збирає симулятор `tools/display-sim` |
+| `components/display` | ST7735S через `esp_lcd` (драйвер ST7789) і задача LVGL; поки що прошивка показує Стани по черзі щосекунди |
+
+Підлаштування екрана на платі (кольори, віддзеркалення, зсув) — константи `LCD_*` на початку `components/display/display.c`.
 
 ## Розділи флешу
 
