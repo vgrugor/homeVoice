@@ -1,0 +1,38 @@
+{"dir": "client", "msg": {"setup": {"model": "models/gemini-3.8-live", "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Zephyr"}}, "languageCode": "uk-UA"}}, "systemInstruction": {"parts": [{"text": "<system_prompt.md>"}]}, "tools": [{"functionDeclarations": [{"name": "show_emotion", "description": "Показати емоцію на екрані.", "parameters": {"type": "object", "properties": {"name": {"type": "string", "enum": ["neutral", "happy", "sad", "surprised", "thinking", "sleepy", "confused"]}}, "required": ["name"]}}, {"name": "show_text", "description": "Показати короткий текст на екрані 1,8 дюйма (до ~40 символів).", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}, {"name": "set_timer", "description": "Поставити таймер на відносний час, від 1 с до 24 год.", "parameters": {"type": "object", "properties": {"seconds": {"type": "integer", "minimum": 1, "maximum": 86400}, "label": {"type": "string", "description": "Коротка мітка, напр. «пельмені»."}, "announcement": {"type": "string", "description": "Жартівлива фраза в одне речення, яку скажуть, коли таймер спливе."}}, "required": ["seconds", "label", "announcement"]}}, {"name": "list_timers", "description": "Перелік активних таймерів."}, {"name": "cancel_timer", "description": "Скасувати таймер за id з list_timers.", "parameters": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}}]}], "inputAudioTranscription": {}, "outputAudioTranscription": {}}}}
+{"dir": "server", "msg": {"setupComplete": {}}}
+{"dir": "server", "msg": {"sessionResumptionUpdate": {"newHandle": "865a18ac-98cc-434f-aea3-e4dcbc6f42ce", "resumable": true}}}
+{"dir": "server", "msg": {"voiceActivity": {"type": "ACTIVITY_START", "audioOffset": "0.240s"}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"inputTranscription": {"text": "Скасуй таймер на пельмені."}}}}
+{"dir": "server", "msg": {"voiceActivity": {"type": "ACTIVITY_END", "audioOffset": "3.019687500s"}}}
+{"dir": "server", "msg": {"serverContent": {}}}
+{"dir": "server", "msg": {"toolCall": {"functionCalls": [{"name": "list_timers", "args": {}, "id": "call_6391453884415731750"}]}}}
+{"dir": "client", "msg": {"toolResponse": {"functionResponses": [{"id": "call_6391453884415731750", "name": "list_timers", "response": {"result": {"timers": [{"id": 1, "label": "пельмені", "remaining_seconds": 420}, {"id": 2, "label": "чай", "remaining_seconds": 95}]}}}]}}}
+{"dir": "server", "msg": {"serverContent": {"generationComplete": true}}}
+{"dir": "server", "msg": {"serverContent": {"turnComplete": true}, "usageMetadata": {"promptTokenCount": 1732, "responseTokenCount": 6, "totalTokenCount": 1791, "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 1273}, {"modality": "AUDIO", "tokenCount": 277}], "thoughtsTokenCount": 53}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"toolCall": {"functionCalls": [{"name": "cancel_timer", "args": {"id": 1}, "id": "call_7440010115299157907"}]}}}
+{"dir": "client", "msg": {"toolResponse": {"functionResponses": [{"id": "call_7440010115299157907", "name": "cancel_timer", "response": {"result": {"ok": true}}}]}}}
+{"dir": "server", "msg": {"serverContent": {"generationComplete": true}}}
+{"dir": "server", "msg": {"serverContent": {"turnComplete": true}, "usageMetadata": {"promptTokenCount": 1791, "responseTokenCount": 10, "totalTokenCount": 1894, "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 1302}, {"modality": "AUDIO", "tokenCount": 277}], "thoughtsTokenCount": 93}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "///4//7/+f/+//f//P/4//z/9v/8//j//P/3//z/9v/7//b//P/3//v/9//7//b/", "originalBytes": 3360}}], "role": "model"}, "outputTranscription": {"text": "Скасувала твій таймер "}}}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "4fvdDmjv1QDfEVTsgQJoB3EBiPARDU0FGO2uCecM7+EnIHfuwwLnBCz5yQ+t57UV", "originalBytes": 7680}}], "role": "model"}}}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "+wGAA2YFLwe5CWAK9goADIAKuAm5CEkIAwghCNkK2g1vEGsShBTuFq4XcRYhFpIV", "originalBytes": 17280}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "WtNx2R/a6t3k5NXt1PlHA64NQBAvEYQb9CDpI0om2yG3G+0XpBhVF0oT9hGYDbYJ", "originalBytes": 30720}}], "role": "model"}, "outputTranscription": {"text": "на пельмені."}}}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "vxenFQcVaBJoECkPGgzTCj0IdAbOA3kCmQDr/ZL7svd884fvUOsq56LiId+h2zrY", "originalBytes": 15360}}], "role": "model"}}}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "QfqM/70C7wWGCr0N7BDdFCgXjBn9Gx4emx8CInolzCe/KjMtzS0dLrYugi1oLNgr", "originalBytes": 21120}}], "role": "model"}}}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "qwX6Al4ETgTbAlYF8gVdBM8E8gN3AscCswO9A48D4APIAkAB4QC6AHT/dP8gAFv/", "originalBytes": 13440}}], "role": "model"}}}}
+{"dir": "server", "msg": {"serverContent": {"generationComplete": true}}}
+{"dir": "server", "msg": {"serverContent": {"turnComplete": true}, "usageMetadata": {"promptTokenCount": 1817, "responseTokenCount": 61, "totalTokenCount": 1955, "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 1313}, {"modality": "AUDIO", "tokenCount": 277}], "responseTokensDetails": [{"modality": "AUDIO", "tokenCount": 61}], "thoughtsTokenCount": 77}}}

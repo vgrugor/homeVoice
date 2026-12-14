@@ -71,73 +71,15 @@ MAX_RATE_LIMIT_WAIT = 120
 class RateLimited(RuntimeError):
     pass
 
-EMOTIONS = ["neutral", "happy", "sad", "surprised", "thinking", "sleepy", "confused"]
-
+# Опис функцій плати живе в прошивці, щоб прошивка й тести не розійшлися.
+FUNCTION_DECLARATIONS = HERE.parent.parent / "firmware" / "components" / "live" / "function_declarations.json"
 TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "show_emotion",
-            "description": "Показати емоцію на екрані.",
-            "parameters": {
-                "type": "object",
-                "properties": {"name": {"type": "string", "enum": EMOTIONS}},
-                "required": ["name"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "show_text",
-            "description": "Показати короткий текст на екрані 1,8 дюйма (до ~40 символів).",
-            "parameters": {
-                "type": "object",
-                "properties": {"text": {"type": "string"}},
-                "required": ["text"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "set_timer",
-            "description": "Поставити таймер на відносний час, від 1 с до 24 год.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
-                    "label": {"type": "string", "description": "Коротка мітка, напр. «пельмені»."},
-                    "announcement": {
-                        "type": "string",
-                        "description": "Жартівлива фраза в одне речення, яку скажуть, коли таймер спливе.",
-                    },
-                },
-                "required": ["seconds", "label", "announcement"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "list_timers",
-            "description": "Перелік активних таймерів.",
-            "parameters": {"type": "object", "properties": {}},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "cancel_timer",
-            "description": "Скасувати таймер за id з list_timers.",
-            "parameters": {
-                "type": "object",
-                "properties": {"id": {"type": "integer"}},
-                "required": ["id"],
-            },
-        },
-    },
+    {"type": "function",
+     "function": {**d, "parameters": d.get("parameters", {"type": "object", "properties": {}})}}
+    for d in json.loads(FUNCTION_DECLARATIONS.read_text(encoding="utf-8"))
 ]
+EMOTIONS = next(d for d in json.loads(FUNCTION_DECLARATIONS.read_text(encoding="utf-8"))
+                if d["name"] == "show_emotion")["parameters"]["properties"]["name"]["enum"]
 
 # Що «плата» має на момент кожного випадку.
 FAKE_TIMERS = [

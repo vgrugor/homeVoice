@@ -2,6 +2,7 @@
 #include <inttypes.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_flash.h"
@@ -12,6 +13,7 @@
 #include "freertos/task.h"
 
 #include "display.h"
+#include "live_core.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -26,6 +28,8 @@ static const char *TAG = "homevoice";
 // Вбудовано з tools/llm-eval/system_prompt.md (EMBED_TXTFILES додає нуль у кінці).
 extern const char system_prompt_start[] asm("_binary_system_prompt_md_start");
 extern const char system_prompt_end[] asm("_binary_system_prompt_md_end");
+// Вбудовано з components/live/function_declarations.json.
+extern const char function_declarations_start[] asm("_binary_function_declarations_json_start");
 
 // Довжина префікса не більше max байтів, що не розрізає символ UTF-8 навпіл.
 static size_t utf8_prefix_len(const char *s, size_t max)
@@ -58,6 +62,18 @@ void app_main(void)
              (unsigned)prompt_len, (int)shown, system_prompt_start);
 
     ESP_LOGI(TAG, "Секрети з %s, Wi-Fi: %s", SECRETS_SOURCE, WIFI_SSID);
+
+    // Перевірка, що повідомлення setup для Gemini Live збирається з вбудованих даних.
+    live_setup_t setup = {
+        .model = "gemini-3.8-live",
+        .voice = "Zephyr",
+        .language = "uk-UA",
+        .system_prompt = system_prompt_start,
+        .function_declarations_json = function_declarations_start,
+    };
+    char *setup_json = live_build_setup(&setup);
+    ESP_LOGI(TAG, "Повідомлення setup для Gemini Live: %u байт", (unsigned)(setup_json ? strlen(setup_json) : 0));
+    free(setup_json);
 
     if (display_init() != ESP_OK) {
         ESP_LOGE(TAG, "Екран не запустився");

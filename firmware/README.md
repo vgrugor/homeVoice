@@ -32,6 +32,7 @@ idf.py -p /dev/cu.ВАШ_ПОРТ flash monitor      # вихід: Ctrl+]
 | Компонент | Що робить |
 | --- | --- |
 | `components/ui` | обличчя Alexa й Стани на LVGL, без заліза; його ж збирає симулятор `tools/display-sim` |
+| `components/live` | ядро протоколу Gemini Live: збирання повідомлень, розбір відповідей сервера в події, класифікація закриття з'єднання; без мережі й заліза. Опис функцій для моделі — `function_declarations.json` (його ж читають скрипти в `tools/llm-eval`) |
 | `components/display` | ST7735S через `esp_lcd` (драйвер ST7789) і задача LVGL; поки що прошивка показує Стани по черзі щосекунди |
 
 Підлаштування екрана на платі (кольори, віддзеркалення, зсув) — константи `LCD_*` на початку `components/display/display.c`.
@@ -43,3 +44,12 @@ idf.py -p /dev/cu.ВАШ_ПОРТ flash monitor      # вихід: Ctrl+]
 | `ota_0`, `ota_1` | по 4 МБ | прошивка (два слоти під майбутнє оновлення по Wi-Fi) |
 | `model` | 3 МБ | моделі ESP-SR (Слово активації) |
 | `storage` | ~4,9 МБ | запас |
+
+## Тести на комп'ютері
+
+Ядро Gemini Live перевіряється на справжніх сесіях, записаних `tools/llm-eval/record_live.py` у `components/live/test/fixtures`:
+
+```bash
+cd components/live/test/host
+cmake -S . -B build && cmake --build build && ./build/test_live
+```
