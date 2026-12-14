@@ -15,3 +15,7 @@ Status: ready-for-human
 - у моніторі видно `Hello world!`;
 - у журналі запуску видно 8 МБ PSRAM і 16 МБ флешу;
 - у коментарі записано версію ESP-IDF і назву порту (`/dev/cu.usbmodem…`).
+
+## Comments
+
+**2026-12-14:** ESP-IDF v6.1.1 встановлено через EIM 0.23.4. Активація: `source ~/.espressif/tools/activate_idf_v6.1.1.sh`. `hello_world` для `esp32s3` збирається (`~/esp/hello_world`). Лишилося прошити плату, коли вона приїде, і записати назву порту.

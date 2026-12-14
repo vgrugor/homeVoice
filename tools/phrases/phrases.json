@@ -1,0 +1,12 @@
+[
+  {"id": "listen_1", "group": "listen", "text": "Слухаю."},
+  {"id": "listen_2", "group": "listen", "text": "Так?"},
+  {"id": "listen_3", "group": "listen", "text": "Кажи."},
+  {"id": "heard_1", "group": "heard", "text": "Почула."},
+  {"id": "heard_2", "group": "heard", "text": "Зрозуміла."},
+  {"id": "heard_3", "group": "heard", "text": "Ага, почула."},
+  {"id": "not_heard", "group": "error", "text": "Не розчула."},
+  {"id": "no_connection", "group": "error", "text": "Немає зв'язку."},
+  {"id": "quota", "group": "error", "text": "Я втомилась, спробуй пізніше."},
+  {"id": "timer_fallback", "group": "timer", "text": "Пора, роби!"}
+]
