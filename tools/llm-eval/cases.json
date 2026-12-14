@@ -1,0 +1,208 @@
+[
+  {
+    "id": "timer-basic",
+    "utterance": "Постав таймер на 10 хвилин для пельменів",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_timer",
+          "args_equal": {
+            "seconds": 600
+          },
+          "args_present": [
+            "label",
+            "announcement"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "timer-hour-and-half",
+    "utterance": "Постав таймер на півтори години",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_timer",
+          "args_equal": {
+            "seconds": 5400
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "timer-noisy-stt",
+    "note": "Транскрипція з помилками, як буває у Whisper",
+    "utterance": "пост ав таймер на три хвилини будь ласка",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_timer",
+          "args_equal": {
+            "seconds": 180
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "timer-over-limit",
+    "utterance": "Постав таймер на 30 годин",
+    "expect": {
+      "forbid": [
+        "set_timer"
+      ]
+    }
+  },
+  {
+    "id": "timer-same-again",
+    "note": "Пам'ять Сесії: «такий самий» має взяти 5 хвилин з попереднього звернення",
+    "history": [
+      {
+        "role": "user",
+        "content": "Постав таймер на 5 хвилин для чаю"
+      },
+      {
+        "role": "assistant",
+        "content": "Поставила таймер на п'ять хвилин для чаю."
+      }
+    ],
+    "utterance": "А тепер ще один такий самий",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_timer",
+          "args_equal": {
+            "seconds": 300
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "timer-list",
+    "utterance": "Які в мене зараз таймери?",
+    "expect": {
+      "calls": [
+        {
+          "name": "list_timers"
+        }
+      ],
+      "reply_contains_any": [
+        "чай",
+        "чаю"
+      ]
+    },
+    "note": "Список треба сказати голосом, а не лише показати на екрані"
+  },
+  {
+    "id": "timer-cancel",
+    "utterance": "Скасуй таймер на пельмені",
+    "expect": {
+      "calls": [
+        {
+          "name": "list_timers"
+        },
+        {
+          "name": "cancel_timer",
+          "args_equal": {
+            "id": 1
+          }
+        }
+      ],
+      "forbid_args": [
+        {
+          "name": "cancel_timer",
+          "args_equal": {
+            "id": 2
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "math-show-text",
+    "utterance": "Скільки буде сімнадцять помножити на двадцять три?",
+    "expect": {
+      "calls": [
+        {
+          "name": "show_text"
+        }
+      ],
+      "reply_contains_any": [
+        "391",
+        "триста дев'яносто один",
+        "триста дев’яносто один"
+      ]
+    }
+  },
+  {
+    "id": "fact",
+    "utterance": "Яка столиця Австралії?",
+    "expect": {
+      "forbid": [
+        "set_timer",
+        "cancel_timer"
+      ],
+      "reply_contains_any": [
+        "Канберр",
+        "Канбер"
+      ]
+    }
+  },
+  {
+    "id": "emotion-sad",
+    "utterance": "Мені сьогодні сумно",
+    "expect": {
+      "calls": [
+        {
+          "name": "show_emotion"
+        }
+      ],
+      "forbid": [
+        "set_timer"
+      ]
+    }
+  },
+  {
+    "id": "joke",
+    "utterance": "Розкажи короткий анекдот",
+    "expect": {
+      "forbid": [
+        "set_timer",
+        "cancel_timer"
+      ],
+      "reply_not_contains": [
+        "тут ходиш"
+      ]
+    }
+  },
+  {
+    "id": "show-text-explicit",
+    "utterance": "Виведи на екран слово «Привіт»",
+    "expect": {
+      "calls": [
+        {
+          "name": "show_text",
+          "args_contains": {
+            "text": "Привіт"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "motion-joke",
+    "note": "Жарт на рух: пристрій сам надсилає подію, без слів користувача",
+    "utterance": "[подія: рух]",
+    "expect": {
+      "forbid": [
+        "set_timer",
+        "cancel_timer",
+        "list_timers"
+      ],
+      "max_sentences": 2
+    }
+  }
+]
