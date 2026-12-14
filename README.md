@@ -1,0 +1,164 @@
+# HomeVoice
+
+A Ukrainian-speaking home voice assistant on an ESP32-S3. Say **"Alexa"**, ask a question, and it answers out loud in a friendly, slightly sarcastic female voice while a small screen shows what it is doing and how it feels. Later versions add timers, a joke when someone walks past, and a screen that dims at night. It needs no button and no server of your own.
+
+> **Status:** the hardware is on its way. The screen UI, the Gemini Live protocol core and the conversation state machine are written and tested on a computer; audio, wake word and Wi-Fi are waiting for the board. See [Project status](#project-status).
+
+## Screens
+
+The face lives on a 1.8" 160×128 display. Seven emotions, chosen by the model through `show_emotion`:
+
+| neutral | happy | sad | surprised |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/images/screens/emotion-neutral.png" width="200" alt="Neutral face"> | <img src="docs/images/screens/emotion-happy.png" width="200" alt="Happy face"> | <img src="docs/images/screens/emotion-sad.png" width="200" alt="Sad face with a tear"> | <img src="docs/images/screens/emotion-surprised.png" width="200" alt="Surprised face"> |
+| **thinking** | **sleepy** | **confused** | |
+| <img src="docs/images/screens/emotion-thinking.png" width="200" alt="Thinking face"> | <img src="docs/images/screens/emotion-sleepy.png" width="200" alt="Sleepy face"> | <img src="docs/images/screens/emotion-confused.png" width="200" alt="Confused face"> | |
+
+And three phases that show what the device is doing during a request (labels are in Ukrainian: *listening*, *thinking*, *speaking*):
+
+| listening | thinking | speaking |
+| :---: | :---: | :---: |
+| <img src="docs/images/screens/phase-listening.png" width="200" alt="Listening: pulsing cyan frame"> | <img src="docs/images/screens/phase-thinking.png" width="200" alt="Thinking: three blinking dots"> | <img src="docs/images/screens/phase-speaking.png" width="200" alt="Speaking: moving mouth"> |
+
+The eyes blink, the listening frame pulses, the dots blink in turn and the mouth moves. These screenshots come from the [PC simulator](#screen-simulator), which runs the same UI code as the firmware.
+
+## How it works
+
+```mermaid
+flowchart LR
+    mic[ICS-43434 microphone] -->|16 kHz PCM| esp
+    pir[PIR motion sensor] --> esp
+    ldr[Light sensor] --> esp
+    subgraph esp[ESP32-S3]
+        wake["Wake word «Alexa»<br/>ESP-SR WakeNet, offline"]
+        conv[Conversation state machine]
+        live[Gemini Live client]
+        ui[LVGL face and phases]
+    end
+    esp <-->|"WebSocket: audio in,<br/>voice + function calls out"| gemini[Google Gemini Live]
+    esp -->|24 kHz PCM| amp[MAX98357A + speaker]
+    esp -->|SPI| lcd[ST7735S display]
+```
+
+1. The board listens for the wake word **"Alexa"** on its own, without the internet.
+2. It says one of its pre-recorded cues (*«Слухаю»*, "I'm listening") and streams the microphone to **Gemini Live** over one WebSocket connection.
+3. Gemini decides when the person has finished, so the device says *«Почула»* ("Got it") and shows *thinking*.
+4. Gemini answers with a ready-made voice reply and, when needed, calls functions on the board: `show_emotion`, `show_text`, `set_timer`, `list_timers`, `cancel_timer`. The reply plays while it is still arriving.
+5. The connection stays open as a **session** for about two minutes, so follow-up questions keep their context.
+
+Error cases have their own pre-recorded phrases: "didn't catch that", "no connection", and "I'm tired, try later" when the quota runs out. If the main model is overloaded before the person starts speaking, the device quietly switches to a fallback model with the same voice.
+
+Why one Gemini Live connection instead of separate speech-to-text, LLM and text-to-speech services: see [ADR-0002](docs/adr/0002-gemini-live-single-voice-pipeline.md). Why plain ESP-IDF with LVGL and no Arduino: [ADR-0001](docs/adr/0001-esp-idf-without-arduino.md).
+
+## Hardware
+
+| Part | Purpose |
+| --- | --- |
+| ESP32-S3-DevKitC-1 **N16R8** (16 MB flash, 8 MB PSRAM) | everything, wake word |
+| ICS-43434 I2S microphone | voice input |
+| MAX98357A I2S amplifier | audio output |
+| Speaker, 8 Ω 2–3 W or 4 Ω 3 W | voice |
+| 1.8" ST7735S SPI display, 128×160 | face, phases, short text |
+| AM312 PIR sensor | motion |
+| Photoresistor + 10 kΩ resistor | ambient light |
+| 100 kΩ resistor (amp GAIN), 470–1000 µF capacitor (amp power), USB-C data cable | |
+
+### Wiring
+
+![Wiring diagram](docs/images/wiring.svg)
+
+| Module | Module pin | ESP32-S3 |
+| --- | --- | --- |
+| Microphone ICS-43434 | BCLK / LRCL / DOUT | GPIO4 / GPIO5 / GPIO6 |
+| | SEL | GND (left channel) |
+| | VDD / GND | 3V3 / GND |
+| Amplifier MAX98357A | BCLK / LRC / DIN | GPIO15 / GPIO16 / GPIO7 |
+| | VIN / GND | 5V / GND |
+| | GAIN | VIN through 100 kΩ |
+| Display ST7735S | SCK / SDA / CS / DC / RESET | GPIO12 / GPIO11 / GPIO10 / GPIO9 / GPIO8 |
+| | VCC, LED / GND | 3V3 / GND |
+| PIR AM312 | OUT | GPIO14 |
+| Light sensor | divider midpoint (3V3 → photoresistor → midpoint → 10 kΩ → GND) | GPIO1 (ADC1) |
+
+The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor across the amplifier's VIN and GND.
+
+## Repository layout
+
+| Path | What is there |
+| --- | --- |
+| `firmware/` | ESP-IDF project for the ESP32-S3 ([README](firmware/README.md)) |
+| `firmware/components/ui` | the face, emotions and phases on LVGL; no hardware code |
+| `firmware/components/display` | ST7735S driver through `esp_lcd` and the LVGL task |
+| `firmware/components/live` | Gemini Live protocol core: builds messages, turns server messages into events |
+| `firmware/components/conversation` | state machine for a request and a session: cues, timeouts, errors, fallback model |
+| `firmware/assets` | pre-recorded phrases (24 kHz PCM) and the Montserrat font |
+| `tools/display-sim` | the same UI in an SDL2 window on a computer |
+| `tools/llm-eval` | system prompt, model comparison and Gemini Live test scripts |
+| `tools/phrases` | generates the pre-recorded phrases in the assistant's voice |
+| `GLOSSARY.md`, `docs/adr` | domain terms and architecture decisions |
+| `.scratch/first-slice` | spec and issues for the first working version |
+
+## Getting started
+
+### Firmware
+
+You need [ESP-IDF v6.1.1](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/get-started/index.html) (installed with Espressif's EIM) and a Google Gemini API key from [AI Studio](https://aistudio.google.com/apikey).
+
+```bash
+cp firmware/main/secrets.example.h firmware/main/secrets.h   # Wi-Fi and GEMINI_API_KEY; git-ignored
+source ~/.espressif/tools/activate_idf_v6.1.1.sh
+unset IDF_COMPONENT_LOCAL_STORAGE_URL    # lets the component manager download LVGL and cJSON
+cd firmware
+idf.py build
+idf.py -p /dev/cu.YOUR_PORT flash monitor
+```
+
+For now the firmware checks the hardware, initialises the display and cycles through the screens.
+
+### Screen simulator
+
+```bash
+cd tools/display-sim
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --target display_sim
+./build/display_sim                  # window, emotions and phases every two seconds
+./build/display_sim --shots shots    # screenshots without a window
+```
+
+Needs SDL2 (`brew install sdl2`) and one firmware build first, so that LVGL is downloaded.
+
+### Tests on a computer
+
+The protocol core is tested by replaying real Gemini Live sessions; the state machine by scenarios on a fake clock. Both run with AddressSanitizer and UBSan.
+
+```bash
+cd firmware/components/live/test/host && cmake -S . -B build && cmake --build build && ./build/test_live
+cd firmware/components/conversation/test/host && cmake -S . -B build && cmake --build build && ./build/test_conversation
+```
+
+### Trying the voice without hardware
+
+`tools/llm-eval/live_eval.py` sends recorded Ukrainian questions to Gemini Live exactly as the board will, and saves the spoken replies as WAV files. See [tools/llm-eval/README.md](tools/llm-eval/README.md).
+
+## Project status
+
+| Part | State |
+| --- | --- |
+| Screen: emotions and phases | done, checked in the simulator; colours and orientation to tune on the real display |
+| Pre-recorded phrases in the assistant's voice | done |
+| Gemini Live protocol core | done, tested on recorded sessions |
+| Conversation and session state machine | done, tested |
+| Microphone and speaker (I2S) | waiting for the board |
+| Wake word "Alexa" (ESP-SR WakeNet) | waiting for the board |
+| Wi-Fi and WebSocket to Gemini Live | waiting for the board |
+| Putting it together: the first working version | waiting for the board |
+| Timers, motion jokes, quiet hours, light sensor | next versions |
+
+## Privacy
+
+On Google's free tier, the Gemini API may use submitted requests and responses, voice included, to improve Google's products, and human reviewers may read them. The paid tier does not. The project currently runs on the free tier, so don't say anything private near the device while it is listening. The API key is compiled into the firmware, so anyone with physical access to the board can extract it.
+
+## Credits
+
+- [LVGL](https://lvgl.io) (MIT) for graphics, [cJSON](https://github.com/DaveGamble/cJSON) (MIT) for JSON, [ESP-SR](https://github.com/espressif/esp-sr) for the wake word.
+- [Montserrat](https://github.com/JulietaUla/Montserrat) font (SIL Open Font License, see `firmware/assets/fonts/OFL.txt`).
+- Voice, speech understanding and replies by Google Gemini Live; pre-recorded phrases by Gemini TTS, voice *Zephyr*.

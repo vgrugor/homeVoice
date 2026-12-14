@@ -11,6 +11,8 @@
 #define COLOR_LISTEN lv_color_hex(0x22D3EE)
 #define COLOR_THINK  lv_color_hex(0xFBBF24)
 #define COLOR_SPEAK  lv_color_hex(0x34D399)
+#define COLOR_TEAR   lv_color_hex(0x60A5FA)
+#define COLOR_SLEEP  lv_color_hex(0x93C5FD)
 
 #define EYE_W 18
 #define EYE_H 26
@@ -18,6 +20,7 @@
 #define EYE_L_X 47
 #define EYE_R_X 95
 #define MOUTH_CY 86         // центр рота по вертикалі
+#define EYE_CY (EYE_Y + EYE_H / 2)
 #define LABEL_FONT_PX 16
 
 static lv_obj_t *frame;       // рамка, що пульсує, поки пристрій слухає
@@ -26,6 +29,10 @@ static lv_obj_t *smile;       // усмішка спокою
 static lv_obj_t *mouth;       // рот, що рухається, поки пристрій говорить
 static lv_obj_t *dots[3];     // три крапки, поки пристрій думає
 static lv_obj_t *label;
+static lv_obj_t *happy_l, *happy_r;  // очі-дужки «^ ^»
+static lv_obj_t *frown;       // сумний рот
+static lv_obj_t *tear;
+static lv_obj_t *badge;       // «?» або «z Z» у куті
 static const lv_font_t *label_font;
 
 // ---------------------------------------------------------------- будова
@@ -41,6 +48,21 @@ static lv_obj_t *plain(lv_obj_t *parent, int32_t w, int32_t h, lv_color_t color)
     lv_obj_set_clickable(o, false);
     lv_obj_set_scrollable(o, false);
     return o;
+}
+
+static lv_obj_t *arc(lv_obj_t *parent, int32_t size, int32_t from, int32_t to, int32_t width)
+{
+    // Кути LVGL: 0° — праворуч, 90° — низ кола.
+    lv_obj_t *a = lv_arc_create(parent);
+    lv_obj_set_size(a, size, size);
+    lv_arc_set_bg_angles(a, from, to);
+    lv_obj_remove_style(a, NULL, LV_PART_KNOB);
+    lv_obj_set_style_arc_opa(a, LV_OPA_TRANSP, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(a, COLOR_FACE, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(a, width, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(a, true, LV_PART_MAIN);
+    lv_obj_set_clickable(a, false);
+    return a;
 }
 
 void ui_init(const void *ttf_data, size_t ttf_size)
@@ -71,18 +93,22 @@ void ui_init(const void *ttf_data, size_t ttf_size)
     eye_l = plain(scr, EYE_W, EYE_H, COLOR_FACE);
     eye_r = plain(scr, EYE_W, EYE_H, COLOR_FACE);
 
-    smile = lv_arc_create(scr);
-    lv_obj_set_size(smile, 44, 44);
-    lv_obj_set_pos(smile, (SCREEN_W - 44) / 2, MOUTH_CY - 36);
-    lv_arc_set_bg_angles(smile, 40, 140);   // 90° — низ кола, тож це усмішка
-    lv_obj_remove_style(smile, NULL, LV_PART_KNOB);
-    lv_obj_set_style_arc_opa(smile, LV_OPA_TRANSP, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(smile, COLOR_FACE, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(smile, 4, LV_PART_MAIN);
-    lv_obj_set_style_arc_rounded(smile, true, LV_PART_MAIN);
-    lv_obj_set_clickable(smile, false);
+    smile = arc(scr, 44, 40, 140, 4);   // нижня частина кола — усмішка
+    happy_l = arc(scr, 24, 200, 340, 5); // верхня частина — очі «^»
+    happy_r = arc(scr, 24, 200, 340, 5);
+    lv_obj_set_pos(happy_l, EYE_L_X + EYE_W / 2 - 12, EYE_CY - 8);
+    lv_obj_set_pos(happy_r, EYE_R_X + EYE_W / 2 - 12, EYE_CY - 8);
+    frown = arc(scr, 40, 220, 320, 4);
+    lv_obj_set_pos(frown, (SCREEN_W - 40) / 2, MOUTH_CY - 4);
 
     mouth = plain(scr, 26, 6, COLOR_FACE);
+    lv_obj_set_style_transform_pivot_x(mouth, lv_pct(50), 0);
+    lv_obj_set_style_transform_pivot_y(mouth, lv_pct(50), 0);
+    tear = plain(scr, 7, 10, COLOR_TEAR);
+    lv_obj_set_pos(tear, EYE_L_X + 2, EYE_Y + EYE_H + 4);
+
+    badge = lv_label_create(scr);
+    lv_obj_set_style_text_font(badge, label_font, 0);
 
     for (int i = 0; i < 3; i++) {
         dots[i] = plain(scr, 7, 7, COLOR_THINK);
@@ -149,9 +175,18 @@ static void reset(void)
     for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
         lv_anim_delete(all[i], NULL);
     }
-    lv_obj_set_hidden(frame, true);
-    lv_obj_set_hidden(smile, true);
-    lv_obj_set_hidden(mouth, true);
+    lv_obj_t *extras[] = {frame, smile, mouth, happy_l, happy_r, frown, tear, badge};
+    for (size_t i = 0; i < sizeof(extras) / sizeof(extras[0]); i++) {
+        lv_obj_set_hidden(extras[i], true);
+    }
+    lv_obj_set_hidden(eye_l, false);
+    lv_obj_set_hidden(eye_r, false);
+    lv_obj_set_size(smile, 44, 44);
+    lv_obj_set_pos(smile, (SCREEN_W - 44) / 2, MOUTH_CY - 36);
+    lv_arc_set_bg_angles(smile, 40, 140);
+    lv_obj_set_style_arc_width(smile, 4, LV_PART_MAIN);
+    lv_obj_set_size(mouth, 26, 6);
+    lv_obj_set_style_transform_rotation(mouth, 0, 0);
     for (int i = 0; i < 3; i++) {
         lv_obj_set_hidden(dots[i], true);
     }
@@ -161,9 +196,33 @@ static void reset(void)
     lv_obj_set_style_translate_y(eye_r, 0, 0);
     lv_obj_set_pos(eye_l, EYE_L_X, EYE_Y);
     lv_obj_set_pos(eye_r, EYE_R_X, EYE_Y);
-    lv_obj_set_height(eye_l, EYE_H);
-    lv_obj_set_height(eye_r, EYE_H);
+    lv_obj_set_size(eye_l, EYE_W, EYE_H);
+    lv_obj_set_size(eye_r, EYE_W, EYE_H);
     lv_label_set_text(label, "");
+}
+
+static void show_badge(const char *text, lv_color_t color)
+{
+    lv_obj_set_hidden(badge, false);
+    lv_label_set_text(badge, text);
+    lv_obj_set_style_text_color(badge, color, 0);
+    lv_obj_align(badge, LV_ALIGN_TOP_RIGHT, -14, 8);
+}
+
+// Рот-прямокутник із заокругленими кінцями, центр у (cx, cy).
+static void show_mouth(int32_t w, int32_t h, int32_t cx, int32_t cy, int32_t rotation_01deg)
+{
+    lv_obj_set_hidden(mouth, false);
+    lv_obj_set_size(mouth, w, h);
+    lv_obj_set_pos(mouth, cx - w / 2, cy - h / 2);
+    lv_obj_set_style_transform_rotation(mouth, rotation_01deg, 0);
+}
+
+// Око заданого розміру з центром у центрі ока спокою, зсунуте на (dx, dy).
+static void place_eye(lv_obj_t *eye, int32_t base_x, int32_t w, int32_t h, int32_t dx, int32_t dy)
+{
+    lv_obj_set_size(eye, w, h);
+    lv_obj_set_pos(eye, base_x + EYE_W / 2 - w / 2 + dx, EYE_CY - h / 2 + dy);
 }
 
 static void show_label(const char *text, lv_color_t color)
@@ -175,11 +234,65 @@ static void show_label(const char *text, lv_color_t color)
 
 void ui_show_idle(void)
 {
+    ui_show_emotion(UI_EMOTION_NEUTRAL);
+}
+
+void ui_show_emotion(ui_emotion_t emotion)
+{
     reset();
-    lv_obj_set_hidden(smile, false);
-    // Кліпає приблизно раз на 4 с.
-    start_anim(eye_l, set_eye_h, EYE_H, 3, 90, 3000, 3800, true);
-    start_anim(eye_r, set_eye_h, EYE_H, 3, 90, 3000, 3800, true);
+    switch (emotion) {
+    case UI_EMOTION_NEUTRAL:
+    default:
+        lv_obj_set_hidden(smile, false);
+        // Кліпає приблизно раз на 4 с.
+        start_anim(eye_l, set_eye_h, EYE_H, 3, 90, 3000, 3800, true);
+        start_anim(eye_r, set_eye_h, EYE_H, 3, 90, 3000, 3800, true);
+        break;
+
+    case UI_EMOTION_HAPPY:
+        lv_obj_set_hidden(eye_l, true);
+        lv_obj_set_hidden(eye_r, true);
+        lv_obj_set_hidden(happy_l, false);
+        lv_obj_set_hidden(happy_r, false);
+        lv_obj_set_hidden(smile, false);
+        lv_obj_set_size(smile, 60, 60);
+        lv_obj_set_pos(smile, (SCREEN_W - 60) / 2, MOUTH_CY - 50);
+        lv_arc_set_bg_angles(smile, 25, 155);
+        lv_obj_set_style_arc_width(smile, 5, LV_PART_MAIN);
+        break;
+
+    case UI_EMOTION_SAD:
+        place_eye(eye_l, EYE_L_X, EYE_W, 22, 0, 3);
+        place_eye(eye_r, EYE_R_X, EYE_W, 22, 0, 3);
+        lv_obj_set_hidden(frown, false);
+        lv_obj_set_hidden(tear, false);
+        break;
+
+    case UI_EMOTION_SURPRISED:
+        place_eye(eye_l, EYE_L_X, 22, 32, 0, -2);
+        place_eye(eye_r, EYE_R_X, 22, 32, 0, -2);
+        show_mouth(16, 20, SCREEN_W / 2, MOUTH_CY - 4, 0);
+        break;
+
+    case UI_EMOTION_THINKING:
+        place_eye(eye_l, EYE_L_X, EYE_W, EYE_H, 6, -7);
+        place_eye(eye_r, EYE_R_X, EYE_W, EYE_H, 6, -7);
+        show_mouth(18, 5, SCREEN_W / 2 + 10, MOUTH_CY, 0);
+        break;
+
+    case UI_EMOTION_SLEEPY:
+        place_eye(eye_l, EYE_L_X, 20, 5, 0, 4);
+        place_eye(eye_r, EYE_R_X, 20, 5, 0, 4);
+        show_mouth(12, 8, SCREEN_W / 2, MOUTH_CY, 0);
+        show_badge("z Z", COLOR_SLEEP);
+        break;
+
+    case UI_EMOTION_CONFUSED:
+        place_eye(eye_r, EYE_R_X, 14, 18, 0, -4);
+        show_mouth(24, 5, SCREEN_W / 2, MOUTH_CY, 120);   // перекошений рот, 12°
+        show_badge("?", COLOR_THINK);
+        break;
+    }
 }
 
 void ui_show_phase(ui_phase_t phase)

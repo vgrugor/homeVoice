@@ -1,6 +1,6 @@
 // Симулятор екрана HomeVoice.
 //
-//   display_sim               — вікно 160×128 (збільшене втричі), Стани змінюються щодві секунди;
+//   display_sim               — вікно 160×128 (збільшене втричі): емоції й Стани щодві секунди;
 //   display_sim --shots DIR   — без вікна: знімки кожного Стану в DIR/*.ppm.
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,21 +91,30 @@ static int shots(const char *dir, const void *ttf, size_t ttf_size)
     lv_display_set_flush_cb(disp, flush_nothing);
 
     ui_init(ttf, ttf_size);
-    advance(100);
-    int err = save_ppm(dir, "idle");
+    int err = 0;
+
+    static const char *emotions[UI_EMOTION_COUNT] = {
+        "emotion-neutral", "emotion-happy", "emotion-sad", "emotion-surprised",
+        "emotion-thinking", "emotion-sleepy", "emotion-confused",
+    };
+    for (int e = 0; e < UI_EMOTION_COUNT; e++) {
+        ui_show_emotion((ui_emotion_t)e);
+        advance(100);
+        err |= save_ppm(dir, emotions[e]);
+    }
 
     // Момент анімації обрано так, щоб рамка, крапки й рот були добре видні.
     ui_show_phase(UI_PHASE_LISTENING);
     advance(600);
-    err |= save_ppm(dir, "listening");
+    err |= save_ppm(dir, "phase-listening");
 
     ui_show_phase(UI_PHASE_THINKING);
     advance(500);
-    err |= save_ppm(dir, "thinking");
+    err |= save_ppm(dir, "phase-thinking");
 
     ui_show_phase(UI_PHASE_SPEAKING);
     advance(160);
-    err |= save_ppm(dir, "speaking");
+    err |= save_ppm(dir, "phase-speaking");
     return err;
 }
 
@@ -130,11 +139,12 @@ static int window(const void *ttf, size_t ttf_size)
     for (;;) {
         uint32_t wait = lv_timer_handler();
         if ((int32_t)(real_tick() - next) >= 0) {
-            step = (step + 1) % 4;
-            if (step == 0) {
-                ui_show_idle();
+            // Спершу всі емоції, потім три Стани.
+            step = (step + 1) % (UI_EMOTION_COUNT + 3);
+            if (step < UI_EMOTION_COUNT) {
+                ui_show_emotion((ui_emotion_t)step);
             } else {
-                ui_show_phase((ui_phase_t)(step - 1));
+                ui_show_phase((ui_phase_t)(step - UI_EMOTION_COUNT));
             }
             next += 2000;
         }

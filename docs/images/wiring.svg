@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>HomeVoice wiring: ESP32-S3-DevKitC-1 N16R8 with microphone, amplifier, display, PIR and light sensor</title>
+  <rect width="900" height="640" fill="#ffffff"/>
+  <text x="450" y="28" text-anchor="middle" font-size="17" font-weight="bold" fill="#111827">HomeVoice wiring</text>
+
+  <!-- ESP32-S3 board -->
+  <rect x="350" y="50" width="200" height="470" rx="10" fill="#eef2ff" stroke="#4338ca" stroke-width="2"/>
+  <text x="450" y="76" text-anchor="middle" font-weight="bold" fill="#111827">ESP32-S3-DevKitC-1</text>
+  <text x="450" y="94" text-anchor="middle" fill="#4b5563">N16R8</text>
+  <g fill="#111827">
+    <text x="360" y="124">GPIO4</text>
+    <text x="360" y="144">GPIO5</text>
+    <text x="360" y="164">GPIO6</text>
+    <text x="360" y="264">GPIO15</text>
+    <text x="360" y="284">GPIO16</text>
+    <text x="360" y="304">GPIO7</text>
+    <text x="540" y="124" text-anchor="end">GPIO12</text>
+    <text x="540" y="144" text-anchor="end">GPIO11</text>
+    <text x="540" y="164" text-anchor="end">GPIO10</text>
+    <text x="540" y="184" text-anchor="end">GPIO9</text>
+    <text x="540" y="204" text-anchor="end">GPIO8</text>
+    <text x="540" y="314" text-anchor="end">GPIO14</text>
+    <text x="540" y="424" text-anchor="end">GPIO1</text>
+  </g>
+  <g fill="#4b5563">
+    <text x="450" y="470" text-anchor="middle">3V3 · 5V · GND</text>
+    <text x="450" y="490" text-anchor="middle">power from USB-C (5 V, 2 A)</text>
+  </g>
+
+  <!-- Microphone -->
+  <rect x="40" y="72" width="210" height="146" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="50" y="94" font-weight="bold" fill="#111827">Microphone ICS-43434</text>
+  <g fill="#111827">
+    <text x="240" y="124" text-anchor="end">BCLK</text>
+    <text x="240" y="144" text-anchor="end">LRCL</text>
+    <text x="240" y="164" text-anchor="end">DOUT</text>
+  </g>
+  <text x="50" y="190" fill="#4b5563">VDD → 3V3 · GND → GND</text>
+  <text x="50" y="208" fill="#4b5563">SEL → GND (left channel)</text>
+  <g stroke="#2563eb" stroke-width="2">
+    <line x1="250" y1="120" x2="350" y2="120"/>
+    <line x1="250" y1="140" x2="350" y2="140"/>
+    <line x1="250" y1="160" x2="350" y2="160"/>
+  </g>
+
+  <!-- Amplifier -->
+  <rect x="40" y="228" width="210" height="158" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="50" y="248" font-weight="bold" fill="#111827">Amplifier MAX98357A</text>
+  <g fill="#111827">
+    <text x="240" y="264" text-anchor="end">BCLK</text>
+    <text x="240" y="284" text-anchor="end">LRC</text>
+    <text x="240" y="304" text-anchor="end">DIN</text>
+  </g>
+  <text x="50" y="330" fill="#4b5563">VIN → 5V · GND → GND</text>
+  <text x="50" y="348" fill="#4b5563">GAIN → VIN via 100 kΩ</text>
+  <text x="50" y="366" fill="#4b5563">470–1000 µF across VIN–GND</text>
+  <g stroke="#059669" stroke-width="2">
+    <line x1="250" y1="260" x2="350" y2="260"/>
+    <line x1="250" y1="280" x2="350" y2="280"/>
+    <line x1="250" y1="300" x2="350" y2="300"/>
+  </g>
+
+  <!-- Speaker -->
+  <rect x="40" y="430" width="210" height="56" rx="8" fill="#f9fafb" stroke="#6b7280" stroke-width="1.5"/>
+  <text x="50" y="452" font-weight="bold" fill="#111827">Speaker</text>
+  <text x="50" y="472" fill="#4b5563">8 Ω 2–3 W or 4 Ω 3 W</text>
+  <g stroke="#6b7280" stroke-width="2">
+    <line x1="110" y1="386" x2="110" y2="430"/>
+    <line x1="180" y1="386" x2="180" y2="430"/>
+  </g>
+  <text x="116" y="412" fill="#4b5563">+</text>
+  <text x="186" y="412" fill="#4b5563">−</text>
+
+  <!-- Display -->
+  <rect x="650" y="72" width="210" height="174" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="660" y="94" font-weight="bold" fill="#111827">Display 1.8" ST7735S</text>
+  <g fill="#111827">
+    <text x="660" y="124">SCK</text>
+    <text x="660" y="144">SDA (MOSI)</text>
+    <text x="660" y="164">CS</text>
+    <text x="660" y="184">DC (A0)</text>
+    <text x="660" y="204">RESET</text>
+  </g>
+  <text x="660" y="228" fill="#4b5563">VCC, LED → 3V3 · GND → GND</text>
+  <g stroke="#ea580c" stroke-width="2">
+    <line x1="550" y1="120" x2="650" y2="120"/>
+    <line x1="550" y1="140" x2="650" y2="140"/>
+    <line x1="550" y1="160" x2="650" y2="160"/>
+    <line x1="550" y1="180" x2="650" y2="180"/>
+    <line x1="550" y1="200" x2="650" y2="200"/>
+  </g>
+
+  <!-- PIR -->
+  <rect x="650" y="276" width="210" height="76" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="660" y="294" font-weight="bold" fill="#111827">Motion sensor PIR AM312</text>
+  <text x="660" y="314" fill="#111827">OUT</text>
+  <text x="660" y="340" fill="#4b5563">VCC → 3V3 · GND → GND</text>
+  <line x1="550" y1="310" x2="650" y2="310" stroke="#7c3aed" stroke-width="2"/>
+
+  <!-- Light sensor -->
+  <rect x="650" y="382" width="210" height="104" rx="8" fill="#fefce8" stroke="#ca8a04" stroke-width="1.5"/>
+  <text x="660" y="400" font-weight="bold" fill="#111827">Light sensor</text>
+  <text x="660" y="424" fill="#111827">divider midpoint</text>
+  <text x="660" y="448" fill="#4b5563">3V3 → photoresistor → midpoint</text>
+  <text x="660" y="466" fill="#4b5563">midpoint → 10 kΩ → GND</text>
+  <line x1="550" y1="420" x2="650" y2="420" stroke="#ca8a04" stroke-width="2"/>
+
+  <!-- Legend -->
+  <g font-size="12" fill="#374151">
+    <line x1="60" y1="560" x2="90" y2="560" stroke="#2563eb" stroke-width="3"/><text x="96" y="564">I2S in (mic)</text>
+    <line x1="210" y1="560" x2="240" y2="560" stroke="#059669" stroke-width="3"/><text x="246" y="564">I2S out (amp)</text>
+    <line x1="370" y1="560" x2="400" y2="560" stroke="#ea580c" stroke-width="3"/><text x="406" y="564">SPI (display)</text>
+    <line x1="530" y1="560" x2="560" y2="560" stroke="#7c3aed" stroke-width="3"/><text x="566" y="564">digital in</text>
+    <line x1="670" y1="560" x2="700" y2="560" stroke="#ca8a04" stroke-width="3"/><text x="706" y="564">analog in (ADC1)</text>
+  </g>
+  <text x="450" y="604" text-anchor="middle" font-size="12" fill="#6b7280">The display pins match firmware/components/display. Use a USB-C cable that carries data.</text>
+</svg>

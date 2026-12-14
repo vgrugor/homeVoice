@@ -164,3 +164,10 @@ void display_show_idle(void)
     ui_show_idle();
     xSemaphoreGive(lvgl_lock);
 }
+
+void display_show_emotion(ui_emotion_t emotion)
+{
+    xSemaphoreTake(lvgl_lock, portMAX_DELAY);
+    ui_show_emotion(emotion);
+    xSemaphoreGive(lvgl_lock);
+}
