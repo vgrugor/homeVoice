@@ -154,12 +154,16 @@ size_t live_build_audio(char *out, size_t out_size, const uint8_t *pcm, size_t p
     return n + sizeof AUDIO_TAIL - 1;
 }
 
-char *live_build_tool_response(const char *id, const char *name, const char *result_json)
+char *live_build_tool_response(const char *id, const char *name, const char *result_json, bool silent)
 {
     cJSON *result = cJSON_Parse(result_json);
     if (!cJSON_IsObject(result)) {
         cJSON_Delete(result);
         return NULL;
+    }
+    if (silent) {
+        cJSON_DeleteItemFromObject(result, "scheduling");
+        cJSON_AddStringToObject(result, "scheduling", "SILENT");
     }
     cJSON *root = cJSON_CreateObject();
     cJSON *list = cJSON_AddArrayToObject(cJSON_AddObjectToObject(root, "toolResponse"), "functionResponses");
@@ -175,11 +179,33 @@ char *live_build_tool_response(const char *id, const char *name, const char *res
 
 // ---------------------------------------------------------------- повідомлення сервера
 
-void live_core_init(live_core_t *core, live_event_cb_t on_event, void *ctx)
+void live_core_init(live_core_t *core, const char *function_declarations_json,
+                    live_event_cb_t on_event, void *ctx)
 {
+    memset(core, 0, sizeof *core);
     core->on_event = on_event;
     core->ctx = ctx;
-    core->tool_turn = false;
+    cJSON *decls = function_declarations_json ? cJSON_Parse(function_declarations_json) : NULL;
+    const cJSON *d;
+    cJSON_ArrayForEach(d, decls) {
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(d, "name"));
+        const char *behavior = cJSON_GetStringValue(cJSON_GetObjectItem(d, "behavior"));
+        if (name && behavior && strcmp(behavior, "NON_BLOCKING") == 0 &&
+            core->silent_count < LIVE_MAX_SILENT_FUNCTIONS && strlen(name) < LIVE_MAX_FUNCTION_NAME) {
+            strcpy(core->silent[core->silent_count++], name);
+        }
+    }
+    cJSON_Delete(decls);
+}
+
+static bool is_silent(const live_core_t *core, const char *name)
+{
+    for (int i = 0; i < core->silent_count; i++) {
+        if (strcmp(core->silent[i], name) == 0) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void emit(live_core_t *core, live_event_t *e)
@@ -212,6 +238,7 @@ static live_err_t handle_audio_parts(live_core_t *core, const cJSON *parts)
         size_t n = live_base64_decode(pcm, data, len);
         if (n != (size_t)-1 && n > 0) {
             core->tool_turn = false;   // заговорила: цей хід — уже Відповідь
+            core->audio_in_turn = true;
             live_event_t e = {.type = LIVE_EV_AUDIO, .audio = {pcm, n}};
             emit(core, &e);
         }
@@ -234,8 +261,14 @@ static live_err_t handle_tool_call(live_core_t *core, const cJSON *tool_call)
         if (args && !args_json) {
             return LIVE_ERR_NO_MEM;
         }
-        core->tool_turn = true;
-        live_event_t e = {.type = LIVE_EV_TOOL_CALL, .tool_call = {id, name, args_json ? args_json : "{}"}};
+        bool silent = is_silent(core, name);
+        // Після неблокувальної функції модель не починає новий хід, тож якщо вона вже
+        // говорила, цей хід — Відповідь. Якщо ще ні, мова може прийти в наступному.
+        if (!silent || !core->audio_in_turn) {
+            core->tool_turn = true;
+        }
+        live_event_t e = {.type = LIVE_EV_TOOL_CALL,
+                          .tool_call = {id, name, args_json ? args_json : "{}", silent}};
         emit(core, &e);
         free(args_json);
     }
@@ -278,6 +311,7 @@ live_err_t live_core_handle_message(live_core_t *core, const char *json, size_t 
     }
 
     if (err == LIVE_OK && content && cJSON_IsTrue(cJSON_GetObjectItem(content, "turnComplete"))) {
+        core->audio_in_turn = false;
         if (core->tool_turn) {
             core->tool_turn = false;   // мова прийде в наступному ході
         } else {

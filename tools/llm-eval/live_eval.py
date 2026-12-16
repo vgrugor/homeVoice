@@ -59,16 +59,14 @@ def write_wav(path: Path, pcm: bytes, rate: int) -> None:
         w.writeframes(pcm)
 
 
+# Неблокувальні функції (лише екран): модель не чекає результату, а відповідь на них
+# іде з scheduling SILENT, щоб модель не починала хід заново й не повторювала сказане.
+SILENT_FUNCTIONS = {d["name"] for d in ev.LIVE_DECLARATIONS if d.get("behavior") == "NON_BLOCKING"}
+
+
 def gemini_tools() -> List[dict]:
-    """Ті самі функції, що в eval.py, у форматі functionDeclarations."""
-    decls = []
-    for t in ev.TOOLS:
-        f = t["function"]
-        d = {"name": f["name"], "description": f["description"]}
-        if f["parameters"].get("properties"):
-            d["parameters"] = f["parameters"]
-        decls.append(d)
-    return [{"functionDeclarations": decls}]
+    """Функції плати у форматі functionDeclarations, як їх шле прошивка."""
+    return [{"functionDeclarations": ev.LIVE_DECLARATIONS}]
 
 
 async def send_audio(ws, pcm: bytes, mark: dict) -> float:
@@ -176,13 +174,19 @@ async def run_dialog(key: str, model: str, pcm: bytes, system_prompt: str,
             msg = json.loads(raw)
             if "toolCall" in msg:
                 responses = []
+                blocking = False
                 for fc in msg["toolCall"].get("functionCalls", []):
                     args = fc.get("args") or {}
                     out["calls"].append((fc["name"], args))
-                    responses.append({"id": fc.get("id"), "name": fc["name"],
-                                      "response": {"result": ev.fake_tool(fc["name"], args)}})
+                    resp = {"result": ev.fake_tool(fc["name"], args)}
+                    if fc["name"] in SILENT_FUNCTIONS:
+                        resp["scheduling"] = "SILENT"
+                    else:
+                        blocking = True
+                    responses.append({"id": fc.get("id"), "name": fc["name"], "response": resp})
                 await ws.send(json.dumps({"toolResponse": {"functionResponses": responses}}))
-                tool_pending = True  # хід із викликом закінчиться, а мова прийде в наступному
+                # хід із викликом закінчиться, а мова прийде в наступному
+                tool_pending = blocking or not out["audio"]
                 continue
             sc = msg.get("serverContent", {})
             if sc.get("inputTranscription", {}).get("text"):

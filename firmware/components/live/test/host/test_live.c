@@ -47,6 +47,7 @@ typedef struct {
     char id[64];
     char name[32];
     char args[256];
+    bool silent;
     size_t audio_len;
 } recorded_t;
 
@@ -68,6 +69,7 @@ static void record(void *ctx, const live_event_t *e)
         snprintf(x->id, sizeof x->id, "%s", e->tool_call.id);
         snprintf(x->name, sizeof x->name, "%s", e->tool_call.name);
         snprintf(x->args, sizeof x->args, "%s", e->tool_call.args_json);
+        x->silent = e->tool_call.silent;
     } else if (e->type == LIVE_EV_AUDIO) {
         x->audio_len = e->audio.len;
     }
@@ -136,7 +138,7 @@ static void test_build_audio(void)
 static void test_tool_response(void)
 {
     printf("відповідь на виклик функції\n");
-    char *s = live_build_tool_response("call_1", "show_text", "{\"ok\":true}");
+    char *s = live_build_tool_response("call_1", "show_text", "{\"ok\":true}", false);
     cJSON *got = cJSON_Parse(s);
     cJSON *want = cJSON_Parse("{\"toolResponse\":{\"functionResponses\":[{\"id\":\"call_1\",\"name\":\"show_text\","
                               "\"response\":{\"ok\":true}}]}}");
@@ -144,7 +146,17 @@ static void test_tool_response(void)
     cJSON_Delete(got);
     cJSON_Delete(want);
     free(s);
-    CHECK(live_build_tool_response("call_1", "show_text", "не json") == NULL, "поганий result_json");
+    CHECK(live_build_tool_response("call_1", "show_text", "не json", false) == NULL, "поганий result_json");
+
+    // Неблокувальна функція: scheduling SILENT поруч із результатом.
+    s = live_build_tool_response("call_2", "show_emotion", "{\"result\":\"ok\"}", true);
+    got = cJSON_Parse(s);
+    want = cJSON_Parse("{\"toolResponse\":{\"functionResponses\":[{\"id\":\"call_2\",\"name\":\"show_emotion\","
+                       "\"response\":{\"result\":\"ok\",\"scheduling\":\"SILENT\"}}]}}");
+    CHECK(got && cJSON_Compare(got, want, true), "silent: %s", s ? s : "NULL");
+    cJSON_Delete(got);
+    cJSON_Delete(want);
+    free(s);
 }
 
 // ---------------------------------------------------------------- закриття
@@ -170,13 +182,20 @@ static void feed(live_core_t *c, const char *json)
     live_core_handle_message(c, json, strlen(json));
 }
 
+static const char SYNTH_DECLARATIONS[] =
+    "[{\"name\":\"show_emotion\",\"behavior\":\"NON_BLOCKING\"},"
+    "{\"name\":\"show_text\",\"behavior\":\"NON_BLOCKING\"},"
+    "{\"name\":\"set_timer\",\"behavior\":\"BLOCKING\"},{\"name\":\"list_timers\"}]";
+
 static void test_synthetic(void)
 {
     printf("окремі повідомлення сервера\n");
-    recorder_t r = {0};
+    static recorder_t r;
+    memset(&r, 0, sizeof r);
     live_core_t c;
-    live_core_init(&c, record, &r);
+    live_core_init(&c, SYNTH_DECLARATIONS, record, &r);
 
+    CHECK(c.silent_count == 2, "неблокувальних функцій %d", c.silent_count);
     CHECK(live_core_handle_message(&c, "{не json", 8) == LIVE_ERR_JSON, "поганий JSON");
     feed(&c, "{}");
     feed(&c, "{\"sessionResumptionUpdate\":{\"newHandle\":\"x\",\"resumable\":true}}");
@@ -214,6 +233,43 @@ static void test_synthetic(void)
     feed(&c, "{\"serverContent\":{\"turnComplete\":true}}");
     CHECK(count(&r, LIVE_EV_REPLY_DONE) == 1, "виклик і мова в одному ході");
 
+    // Модель сказала відповідь, а вже потім викликала show_emotion (неблокувальну):
+    // нового ходу не буде, тож цей turnComplete — кінець Відповіді. Раніше пристрій
+    // чекав наступного ходу, а модель у ньому повторювала сказане.
+    r.n = 0;
+    feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]}}}");
+    feed(&c, "{\"toolCall\":{\"functionCalls\":[{\"name\":\"show_emotion\",\"args\":{\"name\":\"happy\"},\"id\":\"c3\"}]}}");
+    int t = first(&r, LIVE_EV_TOOL_CALL);
+    CHECK(t >= 0 && r.ev[t].silent, "show_emotion позначено silent");
+    feed(&c, "{\"serverContent\":{\"turnComplete\":true}}");
+    CHECK(count(&r, LIVE_EV_REPLY_DONE) == 1, "мова, потім неблокувальний виклик — кінець Відповіді");
+
+    // Блокувальний виклик після мови: модель продовжить у наступному ході.
+    r.n = 0;
+    feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]}}}");
+    feed(&c, "{\"toolCall\":{\"functionCalls\":[{\"name\":\"set_timer\",\"args\":{\"seconds\":60},\"id\":\"c4\"}]}}");
+    t = first(&r, LIVE_EV_TOOL_CALL);
+    CHECK(t >= 0 && !r.ev[t].silent, "set_timer не silent");
+    feed(&c, "{\"serverContent\":{\"turnComplete\":true}}");
+    CHECK(count(&r, LIVE_EV_REPLY_DONE) == 0, "блокувальний виклик після мови — ще не кінець");
+    feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]},\"turnComplete\":true}}");
+    CHECK(count(&r, LIVE_EV_REPLY_DONE) == 1, "кінець після наступного ходу");
+
+    // Нова Відповідь після тієї, що була зі звуком: неблокувальний виклик ще до мови
+    // не завершує її — звук попереднього ходу не рахується.
+    r.n = 0;
+    feed(&c, "{\"toolCall\":{\"functionCalls\":[{\"name\":\"show_text\",\"args\":{\"text\":\"4\"},\"id\":\"c6\"}]}}");
+    feed(&c, "{\"serverContent\":{\"turnComplete\":true}}");
+    CHECK(count(&r, LIVE_EV_REPLY_DONE) == 0, "неблокувальний виклик до мови в новому ході — ще не кінець");
+    feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]},\"turnComplete\":true}}");
+    CHECK(count(&r, LIVE_EV_REPLY_DONE) == 1, "кінець, коли прозвучала мова");
+
+    // Функція без behavior вважається блокувальною.
+    r.n = 0;
+    feed(&c, "{\"toolCall\":{\"functionCalls\":[{\"name\":\"list_timers\",\"id\":\"c5\"}]}}");
+    CHECK(r.n == 1 && !r.ev[0].silent, "list_timers не silent");
+    feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]},\"turnComplete\":true}}");
+
     // Мовлення людини.
     r.n = 0;
     feed(&c, "{\"voiceActivity\":{\"type\":\"ACTIVITY_START\"}}");
@@ -238,9 +294,10 @@ static void test_fixture(const char *path, const char *declarations)
     if (!text) {
         return;
     }
-    recorder_t r = {0};
+    static recorder_t r;
+    memset(&r, 0, sizeof r);
     live_core_t c;
-    live_core_init(&c, record, &r);
+    live_core_init(&c, declarations, record, &r);
     int audio_parts = 0, calls_in_fixture = 0, responses_ok = 0, responses = 0;
 
     for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
@@ -265,13 +322,16 @@ static void test_fixture(const char *path, const char *declarations)
                 responses++;
                 const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(one, "id"));
                 const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(one, "name"));
-                bool asked = false;
+                bool asked = false, silent = false;
                 for (int i = 0; i < r.n; i++) {
-                    asked |= r.ev[i].type == LIVE_EV_TOOL_CALL && strcmp(r.ev[i].id, id) == 0 &&
-                             strcmp(r.ev[i].name, name) == 0;
+                    if (r.ev[i].type == LIVE_EV_TOOL_CALL && strcmp(r.ev[i].id, id) == 0 &&
+                        strcmp(r.ev[i].name, name) == 0) {
+                        asked = true;
+                        silent = r.ev[i].silent;
+                    }
                 }
                 char *result = cJSON_PrintUnformatted(cJSON_GetObjectItem(one, "response"));
-                char *built = live_build_tool_response(id, name, result);
+                char *built = live_build_tool_response(id, name, result, silent);
                 cJSON *ours = cJSON_Parse(built);
                 cJSON *wrapped = cJSON_CreateObject();
                 cJSON *arr = cJSON_AddArrayToObject(cJSON_AddObjectToObject(wrapped, "toolResponse"), "functionResponses");

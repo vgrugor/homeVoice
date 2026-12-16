@@ -73,10 +73,13 @@ class RateLimited(RuntimeError):
 
 # Опис функцій плати живе в прошивці, щоб прошивка й тести не розійшлися.
 FUNCTION_DECLARATIONS = HERE.parent.parent / "firmware" / "components" / "live" / "function_declarations.json"
+# Опис функцій у форматі Gemini Live: поле behavior (BLOCKING / NON_BLOCKING) лише для Live.
+LIVE_DECLARATIONS = json.loads(FUNCTION_DECLARATIONS.read_text(encoding="utf-8"))
 TOOLS = [
     {"type": "function",
-     "function": {**d, "parameters": d.get("parameters", {"type": "object", "properties": {}})}}
-    for d in json.loads(FUNCTION_DECLARATIONS.read_text(encoding="utf-8"))
+     "function": {**{k: v for k, v in d.items() if k != "behavior"},
+                  "parameters": d.get("parameters", {"type": "object", "properties": {}})}}
+    for d in LIVE_DECLARATIONS
 ]
 EMOTIONS = next(d for d in json.loads(FUNCTION_DECLARATIONS.read_text(encoding="utf-8"))
                 if d["name"] == "show_emotion")["parameters"]["properties"]["name"]["enum"]
@@ -417,7 +420,7 @@ def main() -> int:
     ap.add_argument("--models", default=",".join(DEFAULT_MODELS), help="через кому")
     ap.add_argument("--only", help="id випадків через кому")
     ap.add_argument("--prompts", default="uk",
-                    help="варіанти системної інструкції через кому: uk, en (файли system_prompt[.en].md)")
+                    help="варіанти системної інструкції через кому: uk — system_prompt.md, інша назва — system_prompt.<назва>.md")
     ap.add_argument("--repeat", type=int, default=1, help="скільки разів проганяти кожен випадок")
     ap.add_argument("--delay", type=float, default=2.0, help="пауза між запитами, с (безкоштовні ліміти)")
     ap.add_argument("--list-models", nargs="?", const="groq", choices=list(PROVIDERS),

@@ -36,6 +36,9 @@ typedef struct {
             const char *id;
             const char *name;
             const char *args_json;  // аргументи одним рядком JSON, напр. {"seconds":600}
+            // Неблокувальна функція (behavior NON_BLOCKING, лише екран): відповісти на неї
+            // з silent = true, щоб модель не починала хід заново й не повторювала сказане.
+            bool silent;
         } tool_call;                                             // TOOL_CALL
     };
 } live_event_t;
@@ -44,15 +47,24 @@ typedef void (*live_event_cb_t)(void *ctx, const live_event_t *event);
 
 // ---------------------------------------------------------------- сесія
 
+#define LIVE_MAX_SILENT_FUNCTIONS 8
+#define LIVE_MAX_FUNCTION_NAME 32
+
 typedef struct {
     live_event_cb_t on_event;
     void *ctx;
-    // Хід, що закінчився викликом функції: його turnComplete ще не кінець Відповіді,
-    // бо мова прийде в наступному ході.
+    // Хід, що закінчився блокувальним викликом функції: його turnComplete ще не кінець
+    // Відповіді, бо мова прийде в наступному ході.
     bool tool_turn;
+    bool audio_in_turn;  // у поточному ході вже був звук
+    char silent[LIVE_MAX_SILENT_FUNCTIONS][LIVE_MAX_FUNCTION_NAME];
+    int silent_count;
 } live_core_t;
 
-void live_core_init(live_core_t *core, live_event_cb_t on_event, void *ctx);
+// function_declarations_json — той самий JSON-масив, що й у live_setup_t: з нього ядро
+// бере назви неблокувальних функцій. NULL — усі функції блокувальні.
+void live_core_init(live_core_t *core, const char *function_declarations_json,
+                    live_event_cb_t on_event, void *ctx);
 
 typedef enum {
     LIVE_OK = 0,
@@ -85,8 +97,9 @@ size_t live_build_audio(char *out, size_t out_size, const uint8_t *pcm, size_t p
 size_t live_audio_message_size(size_t pcm_len);
 
 // Відповідь на виклик функції. result_json — об'єкт JSON, що його побачить модель.
+// silent — для неблокувальної функції (tool_call.silent): додає scheduling SILENT.
 // Рядок виділено malloc; NULL, якщо result_json не JSON або не вистачило пам'яті.
-char *live_build_tool_response(const char *id, const char *name, const char *result_json);
+char *live_build_tool_response(const char *id, const char *name, const char *result_json, bool silent);
 
 // ---------------------------------------------------------------- закриття з'єднання
 

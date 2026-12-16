@@ -1,6 +1,7 @@
 [
   {
     "name": "show_emotion",
+    "behavior": "NON_BLOCKING",
     "description": "Показати емоцію на екрані.",
     "parameters": {
       "type": "object",
@@ -25,6 +26,7 @@
   },
   {
     "name": "show_text",
+    "behavior": "NON_BLOCKING",
     "description": "Показати короткий текст на екрані 1,8 дюйма (до ~40 символів).",
     "parameters": {
       "type": "object",
@@ -40,6 +42,7 @@
   },
   {
     "name": "set_timer",
+    "behavior": "BLOCKING",
     "description": "Поставити таймер на відносний час, від 1 с до 24 год.",
     "parameters": {
       "type": "object",
@@ -67,10 +70,12 @@
   },
   {
     "name": "list_timers",
+    "behavior": "BLOCKING",
     "description": "Перелік активних таймерів."
   },
   {
     "name": "cancel_timer",
+    "behavior": "BLOCKING",
     "description": "Скасувати таймер за id з list_timers.",
     "parameters": {
       "type": "object",

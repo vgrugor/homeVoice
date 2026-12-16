@@ -36,3 +36,5 @@ Blocked by: 02, 03
 - Опис функцій винесено в `components/live/function_declarations.json`; `tools/llm-eval/eval.py` і `live_eval.py` читають його звідти.
 - Тести на комп'ютері (`components/live/test/host`, з ASan/UBSan): 343 перевірки, зокрема програвання 5 справжніх сесій (`tools/llm-eval/record_live.py` → `test/fixtures`), де `setup` і `toolResponse` плати мають збігатися з тим, що прийняв сервер. Тести перевірено навмисними поломками ядра.
 - Лишилося на платі: Wi-Fi, WebSocket через TLS, звук із мікрофона в `live_build_audio`, події в динамік і машину станів, перемикання на резервну модель за `live_classify_close`.
+
+**2026-12-16:** Модель іноді повторювала Відповідь двічі або вимовляла виклик функції, коли `show_emotion` чи `show_text` йшов після мови: відповідь плати на виклик запускала новий хід. Тепер ці дві функції мають `behavior: NON_BLOCKING` у `function_declarations.json`, плата відповідає на них зі `scheduling: SILENT` (`live_build_tool_response(..., silent)`), а ядро після такого виклику не чекає ще одного ходу. На 32 відповідях: було 2 повтори, стало 0. Сесії в `test/fixtures` перезаписано з новим протоколом.
