@@ -9,7 +9,10 @@
     .venv/bin/python chat.py
     .venv/bin/python chat.py --mute            # лише текст, без звуку
 
-Команди: /рух — подія датчика руху, /нова — нова Сесія, /вихід або Ctrl+D.
+Команди: /motion — подія датчика руху, /new — нова Сесія, /exit або Ctrl+D.
+
+/motion, як і на пристрої, іде в окрему коротку Сесію: поточна розмова її не бачить
+і про неї не дізнається.
 Ключ: GEMINI_API_KEY у .env.
 """
 
@@ -131,7 +134,7 @@ async def main_async(a) -> None:
     board = Board()
     loop = asyncio.get_running_loop()
     ws = None
-    print(f"Alexa ({a.model}). Пиши запитання. /рух — датчик руху, /нова — нова Сесія, /вихід — кінець.\n")
+    print(f"Alexa ({a.model}). Пиши запитання. /motion — датчик руху, /new — нова Сесія, /exit — кінець.\n")
     try:
         while True:
             try:
@@ -141,15 +144,35 @@ async def main_async(a) -> None:
             line = line.strip()
             if not line:
                 continue
-            if line in ("/вихід", "/exit", "/q"):
+            if line in ("/exit", "/quit", "/q"):
                 break
-            if line in ("/нова", "/new"):
+            if line == "/new":
                 if ws:
                     await ws.close()
                 ws = None
                 print("    [нова Сесія: Alexa все забула]\n")
                 continue
-            text = MOTION_EVENT if line in ("/рух", "/motion") else line
+            if line == "/motion":
+                # Окрема коротка Сесія лише для Жарту на рух, як на пристрої.
+                print("    [датчик руху: окрема Сесія]")
+                try:
+                    started = time.monotonic()
+                    motion_ws = await le.open_session(key, setup_message(a.model, prompt))
+                    try:
+                        said, audio = await ask(motion_ws, board, MOTION_EVENT)
+                    finally:
+                        await motion_ws.close()
+                except (websockets.ConnectionClosed, asyncio.TimeoutError, RuntimeError) as e:
+                    print(f"    [помилка з'єднання: {e}]\n")
+                    continue
+                print(f"Alexa: {said or '(мовчить)'}   ({time.monotonic() - started:.1f} с)\n", flush=True)
+                if audio and not a.mute:
+                    await loop.run_in_executor(None, play, audio)
+                continue
+            if line.startswith("/"):
+                print("    [команди: /motion, /new, /exit]\n")
+                continue
+            text = line
             for attempt in (1, 2):
                 try:
                     if ws is None:

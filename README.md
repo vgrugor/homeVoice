@@ -139,7 +139,7 @@ cd firmware/components/conversation/test/host && cmake -S . -B build && cmake --
 
 `tools/llm-eval/live_eval.py` sends recorded Ukrainian questions to Gemini Live exactly as the board will, and saves the spoken replies as WAV files. See [tools/llm-eval/README.md](tools/llm-eval/README.md).
 
-To talk to Alexa live, run `tools/llm-eval/chat.py`. You type a question, and she answers in text and out loud through the Mac speaker, with the same model, voice, system prompt and functions as the firmware. Timers are simulated, so setting, listing and cancelling them works across the conversation. The whole chat is one Session, so she remembers what was said. `/рух` simulates the motion sensor, `/нова` starts a new Session.
+To talk to Alexa live, run `tools/llm-eval/chat.py`. You type a question, and she answers in text and out loud through the Mac speaker, with the same model, voice, system prompt and functions as the firmware. Timers are simulated, so setting, listing and cancelling them works across the conversation. The whole chat is one Session, so she remembers what was said. `/motion` simulates the motion sensor in its own short Session, as on the device, `/new` starts a new Session and `/exit` quits.
 
 ```sh
 cd tools/llm-eval
