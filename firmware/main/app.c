@@ -14,6 +14,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "audio.h"
 #include "cJSON.h"
@@ -410,6 +411,30 @@ static char *timer_function(const char *name, const cJSON *args)
     return out;
 }
 
+static const char *WEEKDAYS[] = {"неділя", "понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота"};
+
+// get_time: місцевий час із NTP (Київ).
+static char *time_function(void)
+{
+    cJSON *res = cJSON_CreateObject();
+    if (net_time_known()) {
+        time_t now = time(NULL);
+        struct tm local;
+        localtime_r(&now, &local);
+        char buf[16];
+        strftime(buf, sizeof buf, "%H:%M", &local);
+        cJSON_AddStringToObject(res, "time", buf);
+        strftime(buf, sizeof buf, "%Y-%m-%d", &local);
+        cJSON_AddStringToObject(res, "date", buf);
+        cJSON_AddStringToObject(res, "weekday", WEEKDAYS[local.tm_wday]);
+    } else {
+        cJSON_AddStringToObject(res, "error", "час ще невідомий");
+    }
+    char *out = cJSON_PrintUnformatted(res);
+    cJSON_Delete(res);
+    return out;
+}
+
 // Відлік найближчого Таймера внизу екрана спокою: «чай 04:59» або «чай 1:04:59».
 static void update_countdown(void)
 {
@@ -469,6 +494,13 @@ static void run_tool(const cmd_t *call)
         }
         char *res = timer_function(call->name, args);
         cJSON_Delete(args);
+        ESP_LOGI(TAG, "  → %s", res);
+        live_client_send_tool_response(call->id, call->name, res, call->silent);
+        cJSON_free(res);
+        return;
+    }
+    if (strcmp(call->name, "get_time") == 0) {
+        char *res = time_function();
         ESP_LOGI(TAG, "  → %s", res);
         live_client_send_tool_response(call->id, call->name, res, call->silent);
         cJSON_free(res);

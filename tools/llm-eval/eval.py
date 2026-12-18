@@ -177,7 +177,19 @@ def model_params(model: str) -> dict:
 
 # ---------------------------------------------------------------- run one case
 
+WEEKDAYS = ["понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота", "неділя"]
+
+
+def local_time() -> dict:
+    """Те саме, що повертає get_time на платі: місцевий час комп'ютера."""
+    now = time.localtime()
+    return {"time": time.strftime("%H:%M", now), "date": time.strftime("%Y-%m-%d", now),
+            "weekday": WEEKDAYS[now.tm_wday]}
+
+
 def fake_tool(name: str, args: dict) -> Any:
+    if name == "get_time":
+        return local_time()
     if name == "list_timers":
         return {"timers": FAKE_TIMERS}
     if name == "set_timer":

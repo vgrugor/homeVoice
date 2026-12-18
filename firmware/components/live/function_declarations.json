@@ -88,5 +88,14 @@
         "id"
       ]
     }
+  },
+  {
+    "name": "get_time",
+    "behavior": "BLOCKING",
+    "description": "Поточні місцевий час, дата й день тижня (Київ).",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
   }
 ]

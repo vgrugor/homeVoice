@@ -57,6 +57,8 @@ class Board:
                                for i, t in self.timers.items()]}
         if name == "cancel_timer":
             return {"ok": True} if self.timers.pop(args.get("id"), None) else {"ok": False, "error": "немає такого таймера"}
+        if name == "get_time":
+            return le.ev.local_time()
         return {"ok": True}
 
     @staticmethod
