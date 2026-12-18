@@ -15,8 +15,9 @@
 
 #include "audio.h"
 #include "display.h"
-#include "freertos/semphr.h"
 #include "mbedtls/base64.h"
+#include "live_test.h"
+#include "net.h"
 #include "wakeword.h"
 #include "live_core.h"
 
@@ -36,9 +37,18 @@ extern const char system_prompt_end[] asm("_binary_system_prompt_md_end");
 // Вбудовано з components/live/function_declarations.json.
 extern const char function_declarations_start[] asm("_binary_function_declarations_json_start");
 
-// Вбудовано з assets/phrases/listen_1.pcm (24 кГц, моно, 16 біт).
-extern const uint8_t listen_pcm_start[] asm("_binary_listen_1_pcm_start");
-extern const uint8_t listen_pcm_end[] asm("_binary_listen_1_pcm_end");
+// Заготовлені фрази з assets/phrases (24 кГц, моно, 16 біт).
+#define PHRASE(name)                                                     \
+    extern const uint8_t name##_pcm_start[] asm("_binary_" #name "_pcm_start"); \
+    extern const uint8_t name##_pcm_end[] asm("_binary_" #name "_pcm_end");
+PHRASE(listen_1)
+PHRASE(heard_1)
+PHRASE(not_heard)
+PHRASE(no_connection)
+PHRASE(quota)
+#define CLIP(name) {name##_pcm_start, (size_t)(name##_pcm_end - name##_pcm_start)}
+#define listen_pcm_start listen_1_pcm_start
+#define listen_pcm_end listen_1_pcm_end
 
 #define TEST_RECORD_CHUNKS 30  // 3 с
 // 1 — після запуску перевірити звук і екран (задачі 03 і 07); 0 — одразу слухати «Alexa».
@@ -129,7 +139,7 @@ __attribute__((unused)) static void audio_self_test(void)
         return;
     }
     display_show_phase(UI_PHASE_LISTENING);
-    ESP_LOGI(TAG, "3/4 Запис 3 с — говори!");
+    ESP_LOGI(TAG, "3/4 Запис 3 с — говори! (для перевірки слова — скажи «Alexa»)");
     audio_mic_flush();
     for (int c = 0; c < TEST_RECORD_CHUNKS; c++) {
         if (!audio_mic_read(rec + c * AUDIO_MIC_CHUNK, pdMS_TO_TICKS(1000))) {
@@ -150,6 +160,9 @@ __attribute__((unused)) static void audio_self_test(void)
     ESP_LOGI(TAG, "Запис: пік %d (%.0f%% шкали), RMS %.0f, перевантажених відліків %u",
              peak, peak * 100.0 / 32767, sqrt(sum / n), (unsigned)clipped);
 
+    // Чи впізнає модель «Alexa» в цьому самому записі (відокремлює звук від коду, що слухає наживо).
+    ESP_LOGI(TAG, "Модель знайшла «Alexa» в записі: %d раз(ів)", wakeword_detect_buffer(rec, n));
+
     display_show_phase(UI_PHASE_SPEAKING);
     ESP_LOGI(TAG, "4/4 Повтор запису");
     play_recording(rec, n);
@@ -158,35 +171,6 @@ __attribute__((unused)) static void audio_self_test(void)
     dump_recording(rec, n);
     free(rec);
     ESP_LOGI(TAG, "Тест звуку завершено. Щоб повторити, натисни RESET на платі.");
-}
-
-// Перевірка Слова активації (задача 06): на «Alexa» — Стан «слухаю» і фраза «Слухаю».
-static SemaphoreHandle_t wake_sem;
-
-static void on_wake(void *ctx)
-{
-    xSemaphoreGive(wake_sem);
-}
-
-static void wake_word_test(void)
-{
-    wake_sem = xSemaphoreCreateBinary();
-    if (wakeword_start(on_wake, NULL) != ESP_OK) {
-        ESP_LOGE(TAG, "Слово активації не запустилося");
-        return;
-    }
-    ESP_LOGI(TAG, "Скажи «Alexa». Вільно: PSRAM %u КБ, внутрішня RAM %u КБ",
-             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
-             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
-    for (int count = 1;; count++) {
-        xSemaphoreTake(wake_sem, portMAX_DELAY);
-        ESP_LOGI(TAG, "Спрацювання №%d", count);
-        display_show_phase(UI_PHASE_LISTENING);
-        audio_play(listen_pcm_start, (size_t)(listen_pcm_end - listen_pcm_start), portMAX_DELAY);
-        audio_play_wait(pdMS_TO_TICKS(5000));
-        vTaskDelay(pdMS_TO_TICKS(1000));
-        display_show_idle();
-    }
 }
 
 void app_main(void)
@@ -207,6 +191,10 @@ void app_main(void)
              (unsigned)prompt_len, (int)shown, system_prompt_start);
 
     ESP_LOGI(TAG, "Секрети з %s, Wi-Fi: %s", SECRETS_SOURCE, WIFI_SSID);
+    // Wi-Fi підключається у фоні, поки запускаються екран, звук і Слово активації.
+    if (net_start(WIFI_SSID, WIFI_PASSWORD) != ESP_OK) {
+        ESP_LOGE(TAG, "Wi-Fi не запустився");
+    }
 
     // Перевірка, що повідомлення setup для Gemini Live збирається з вбудованих даних.
     live_setup_t setup = {
@@ -231,6 +219,8 @@ void app_main(void)
         return;
     }
 #if RUN_HARDWARE_SELF_TEST
+    // Записувати з увімкненим Wi-Fi: так видно, чи радіо дає наводки на мікрофон.
+    ESP_LOGI(TAG, "Wi-Fi перед тестом звуку: %s", net_wait_connected(pdMS_TO_TICKS(10000)) ? "є" : "немає");
     audio_self_test();
 
     // Перевірка екрана (задача 07): усі емоції по черзі, потім спокій.
@@ -240,5 +230,21 @@ void app_main(void)
     }
     display_show_idle();
 #endif
-    wake_word_test();
+    // Перевірка Gemini Live (задача 05): «Alexa» → запитання → відповідь у динаміку.
+    // Не static: різниця адрес вбудованих файлів — не константа часу компіляції. live_test_run не повертається.
+    const live_test_phrases_t phrases = {
+        .listen = CLIP(listen_1),
+        .heard = CLIP(heard_1),
+        .not_heard = CLIP(not_heard),
+        .no_connection = CLIP(no_connection),
+        .quota = CLIP(quota),
+    };
+    const live_client_config_t client = {
+        .api_key = GEMINI_API_KEY,
+        .voice = "Zephyr",
+        .language = "uk-UA",
+        .system_prompt = system_prompt_start,
+        .function_declarations_json = function_declarations_start,
+    };
+    live_test_run(&phrases, &client);
 }

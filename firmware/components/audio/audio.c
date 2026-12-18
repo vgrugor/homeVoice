@@ -7,6 +7,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "freertos/semphr.h"
 #include "freertos/stream_buffer.h"
 #include "freertos/task.h"
 
@@ -36,6 +37,9 @@ static i2s_chan_handle_t mic_chan;
 static i2s_chan_handle_t spk_chan;
 static StreamBufferHandle_t mic_stream;
 static StreamBufferHandle_t spk_stream;
+// Писати в spk_stream можуть кілька задач (фрази з головної, Відповідь із задачі WebSocket),
+// а потоковий буфер FreeRTOS дозволяє лише одного, хто чекає на місце: інакше assert.
+static SemaphoreHandle_t spk_write_lock;
 static volatile int volume = AUDIO_DEFAULT_VOLUME;
 static volatile int64_t spk_last_write_us;
 
@@ -145,7 +149,8 @@ esp_err_t audio_init(void)
 {
     mic_stream = psram_stream(MIC_QUEUE_CHUNKS * AUDIO_MIC_CHUNK * sizeof(int16_t), AUDIO_MIC_CHUNK * sizeof(int16_t));
     spk_stream = psram_stream(SPK_BUFFER_BYTES, 1);
-    if (!mic_stream || !spk_stream) {
+    spk_write_lock = xSemaphoreCreateMutex();
+    if (!mic_stream || !spk_stream || !spk_write_lock) {
         return ESP_ERR_NO_MEM;
     }
     ESP_RETURN_ON_ERROR(init_mic(), TAG, "мікрофон");
@@ -183,6 +188,9 @@ size_t audio_play(const void *pcm, size_t bytes, TickType_t timeout)
     bytes &= ~(size_t)1;  // лише цілі відліки
     size_t sent = 0;
     TickType_t start = xTaskGetTickCount();
+    if (xSemaphoreTake(spk_write_lock, timeout) != pdTRUE) {
+        return 0;
+    }
     while (sent < bytes) {
         TickType_t spent = xTaskGetTickCount() - start;
         if (spent > timeout) {
@@ -190,6 +198,7 @@ size_t audio_play(const void *pcm, size_t bytes, TickType_t timeout)
         }
         sent += xStreamBufferSend(spk_stream, (const uint8_t *)pcm + sent, bytes - sent, timeout - spent);
     }
+    xSemaphoreGive(spk_write_lock);
     return sent;
 }
 

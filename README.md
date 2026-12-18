@@ -152,14 +152,14 @@ cd tools/llm-eval
 
 | Part | State |
 | --- | --- |
-| Screen: emotions and phases | done, checked in the simulator; colours and orientation to tune on the real display |
+| Screen: emotions and phases | done, checked on the board |
 | Pre-recorded phrases in the assistant's voice | done |
 | Gemini Live protocol core | done, tested on recorded sessions |
 | Conversation and session state machine | done, tested |
-| Microphone and speaker (I2S) | waiting for the board |
-| Wake word "Alexa" (ESP-SR WakeNet) | waiting for the board |
-| Wi-Fi and WebSocket to Gemini Live | waiting for the board |
-| Putting it together: the first working version | waiting for the board |
+| Microphone and speaker (I2S) | done, checked on the board |
+| Wake word "Alexa" (ESP-SR WakeNet10) | works on the board; false-trigger check pending |
+| Wi-Fi and WebSocket to Gemini Live | works on the board in a test mode; needs a strong Wi-Fi signal |
+| Putting it together: the first working version | next |
 | Timers, motion jokes, quiet hours, light sensor | next versions |
 
 ## Privacy

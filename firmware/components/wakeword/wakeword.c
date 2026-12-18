@@ -17,14 +17,18 @@ static const char *TAG = "wakeword";
 
 static const esp_wn_iface_t *wn;
 static model_iface_data_t *wn_data;
-static int chunk;                 // відліків на один виклик detect (у WakeNet9 — 512, 32 мс)
+static int chunk;                 // відліків на один виклик detect (512, тобто 32 мс)
 static wakeword_cb_t callback;
 static void *callback_ctx;
 static volatile bool enabled = true;
+// Поріг спрацювання. WakeNet10 «Alexa» за замовчуванням має 0,60, але на платі за такого порогу
+// частина звичайних «Alexa» не проходила; 0,50 впізнало всі записані спроби.
+#define DETECT_THRESHOLD 0.50f
+
 // Скільки тиші подати в модель, щоб стара фраза вийшла з її пам'яті (вікно WakeNet9 ~1,5 с).
 #define RESET_SILENCE_MS 2000
 
-// clean() у WakeNet9 з ESP-SR 2.6.2 падає (LoadProhibited у dl_convq_queue_bzero) — і до
+// clean() у WakeNet9 з ESP-SR 2.6.2 падає (WakeNet10 не перевіряли — скидання тишею працює для обох) (LoadProhibited у dl_convq_queue_bzero) — і до
 // першого detect, і після спрацювання. Тому стан скидаємо інакше: проганяємо крізь модель тишу.
 static void clean_model(int16_t *buf)
 {
@@ -94,8 +98,11 @@ static void wakeword_task(void *arg)
     }
 }
 
-esp_err_t wakeword_start(wakeword_cb_t on_wake, void *ctx)
+static esp_err_t load_model(void)
 {
+    if (wn_data) {
+        return ESP_OK;
+    }
     srmodel_list_t *models = esp_srmodel_init("model");
     char *name = models ? esp_srmodel_filter(models, ESP_WN_PREFIX, "alexa") : NULL;
     if (!name) {
@@ -113,9 +120,39 @@ esp_err_t wakeword_start(wakeword_cb_t on_wake, void *ctx)
         ESP_LOGE(TAG, "Модель хоче %d Гц, а мікрофон дає %d", wn->get_samp_rate(wn_data), AUDIO_MIC_RATE);
         return ESP_ERR_INVALID_STATE;
     }
+    wn->set_det_threshold(wn_data, DETECT_THRESHOLD, 1);
     ESP_LOGI(TAG, "Модель %s: шматок %d відліків, поріг %.2f, PSRAM %u КБ", name, chunk,
              wn->get_det_threshold(wn_data, 1),
              (unsigned)((free_before - heap_caps_get_free_size(MALLOC_CAP_SPIRAM)) / 1024));
+    return ESP_OK;
+}
+
+int wakeword_detect_buffer(const int16_t *pcm, size_t samples)
+{
+    if (load_model() != ESP_OK) {
+        return -1;
+    }
+    int16_t *buf = heap_caps_malloc(chunk * sizeof(int16_t), MALLOC_CAP_INTERNAL);
+    clean_model(buf);
+    int hits = 0;
+    for (size_t off = 0; off + chunk <= samples; off += chunk) {
+        memcpy(buf, pcm + off, chunk * sizeof(int16_t));
+        if (wn->detect(wn_data, buf) == WAKENET_DETECTED) {
+            ESP_LOGI(TAG, "У записі «Alexa» на %u мс", (unsigned)(off * 1000 / AUDIO_MIC_RATE));
+            hits++;
+            clean_model(buf);
+        }
+    }
+    free(buf);
+    return hits;
+}
+
+esp_err_t wakeword_start(wakeword_cb_t on_wake, void *ctx)
+{
+    esp_err_t err = load_model();
+    if (err != ESP_OK) {
+        return err;
+    }
     callback = on_wake;
     callback_ctx = ctx;
     // На другому ядрі: перше лишається Wi-Fi і LVGL.
@@ -123,6 +160,13 @@ esp_err_t wakeword_start(wakeword_cb_t on_wake, void *ctx)
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+void wakeword_set_threshold(float threshold)
+{
+    if (load_model() == ESP_OK) {
+        wn->set_det_threshold(wn_data, threshold, 1);
+    }
 }
 
 void wakeword_set_enabled(bool on)

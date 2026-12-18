@@ -94,6 +94,16 @@ dependencies:
     - esp32c61
     - esp32h4
     version: 1.0.2
+  espressif/esp_websocket_client:
+    component_hash: 5a1afd42ebf82269a50245fcc163c69e1b71b3c9d920836d8ddcc47cbadac398
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.9.0
   idf:
     source:
       type: idf
@@ -132,8 +142,9 @@ dependencies:
 direct_dependencies:
 - espressif/cjson
 - espressif/esp-sr
+- espressif/esp_websocket_client
 - idf
 - lvgl/lvgl
-manifest_hash: 28f01029478d26c47c79ecdf586dc7c0bd506610697f0192afb46e40d2edace6
+manifest_hash: b07f62dbe8f9ce29d12a4bc6114c91d5399b57f07c73f3c1b04994204765a7b0
 target: esp32s3
 version: 3.0.0

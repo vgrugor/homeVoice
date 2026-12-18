@@ -32,6 +32,7 @@ bool audio_mic_read(int16_t *out, TickType_t timeout);
 void audio_mic_flush(void);
 
 // Додати PCM 24 кГц (bytes байтів, вирівнювання не потрібне) у чергу динаміка.
+// Можна викликати з кількох задач: шматки різних задач не перемішуються.
 // Повертає, скільки байтів увійшло за timeout.
 size_t audio_play(const void *pcm, size_t bytes, TickType_t timeout);
 // Чекати, поки черга динаміка спорожніє і звук дограє. false, якщо не встигло за timeout.
