@@ -159,7 +159,7 @@ cd tools/llm-eval
 | Microphone and speaker (I2S) | done, checked on the board |
 | Wake word "Alexa" (ESP-SR WakeNet10) | works on the board; false-trigger check pending |
 | Wi-Fi and WebSocket to Gemini Live | works on the board in a test mode; needs a strong Wi-Fi signal |
-| Putting it together: the first working version | next |
+| Putting it together: the first working version | done: wake word → question → spoken reply, session memory between questions |
 | Timers, motion jokes, quiet hours, light sensor | next versions |
 
 ## Privacy

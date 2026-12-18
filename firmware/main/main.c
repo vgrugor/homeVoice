@@ -16,7 +16,7 @@
 #include "audio.h"
 #include "display.h"
 #include "mbedtls/base64.h"
-#include "live_test.h"
+#include "app.h"
 #include "net.h"
 #include "wakeword.h"
 #include "live_core.h"
@@ -42,7 +42,11 @@ extern const char function_declarations_start[] asm("_binary_function_declaratio
     extern const uint8_t name##_pcm_start[] asm("_binary_" #name "_pcm_start"); \
     extern const uint8_t name##_pcm_end[] asm("_binary_" #name "_pcm_end");
 PHRASE(listen_1)
+PHRASE(listen_2)
+PHRASE(listen_3)
 PHRASE(heard_1)
+PHRASE(heard_2)
+PHRASE(heard_3)
 PHRASE(not_heard)
 PHRASE(no_connection)
 PHRASE(quota)
@@ -230,11 +234,13 @@ void app_main(void)
     }
     display_show_idle();
 #endif
-    // Перевірка Gemini Live (задача 05): «Alexa» → запитання → відповідь у динаміку.
-    // Не static: різниця адрес вбудованих файлів — не константа часу компіляції. live_test_run не повертається.
-    const live_test_phrases_t phrases = {
-        .listen = CLIP(listen_1),
-        .heard = CLIP(heard_1),
+    // Асистент: «Alexa» → Звернення → Відповідь, Сесія тримається між Зверненнями (задача 08).
+    // Заповнюється під час роботи (різниця адрес вбудованих файлів — не константа часу
+    // компіляції), але static: app_run зберігає вказівник, а app_main потім повертається.
+    static app_phrases_t phrases;
+    phrases = (app_phrases_t){
+        .listen = {CLIP(listen_1), CLIP(listen_2), CLIP(listen_3)},
+        .heard = {CLIP(heard_1), CLIP(heard_2), CLIP(heard_3)},
         .not_heard = CLIP(not_heard),
         .no_connection = CLIP(no_connection),
         .quota = CLIP(quota),
@@ -246,5 +252,5 @@ void app_main(void)
         .system_prompt = system_prompt_start,
         .function_declarations_json = function_declarations_start,
     };
-    live_test_run(&phrases, &client);
+    app_run(&phrases, &client);
 }
