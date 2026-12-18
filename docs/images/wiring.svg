@@ -52,7 +52,7 @@
     <text x="240" y="304" text-anchor="end">DIN</text>
   </g>
   <text x="50" y="330" fill="#4b5563">VIN → 5V · GND → GND</text>
-  <text x="50" y="348" fill="#4b5563">GAIN → VIN via 100 kΩ</text>
+  <text x="50" y="348" fill="#4b5563">GAIN → VIN (6 dB gain)</text>
   <text x="50" y="366" fill="#4b5563">470–1000 µF across VIN–GND</text>
   <g stroke="#059669" stroke-width="2">
     <line x1="250" y1="260" x2="350" y2="260"/>
@@ -81,7 +81,7 @@
     <text x="660" y="184">DC (A0)</text>
     <text x="660" y="204">RESET</text>
   </g>
-  <text x="660" y="228" fill="#4b5563">VCC, LED → 3V3 · GND → GND</text>
+  <text x="660" y="228" fill="#4b5563">VCC → 5V · LED → 3V3 · GND</text>
   <g stroke="#ea580c" stroke-width="2">
     <line x1="550" y1="120" x2="650" y2="120"/>
     <line x1="550" y1="140" x2="650" y2="140"/>

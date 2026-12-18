@@ -20,9 +20,12 @@ static const char *TAG = "audio";
 #define SPK_WS 16
 #define SPK_DOUT 7
 
-// INMP441 видає 24 біти, вирівняні вліво в 32-бітному слоті. Зсув на 14 замість 16
-// дає підсилення ×4: розмова на відстані ~1 м тоді займає помітну частину 16-бітного діапазону.
-#define MIC_SHIFT 14
+// INMP441 видає 24 біти, вирівняні вліво в 32-бітному слоті. Зсув на 12 замість 16 дає
+// підсилення ×16: на платі звичайна мова з ~30 см при зсуві 14 мала пік лише 7 % шкали.
+#define MIC_SHIFT 12
+// Фільтр високих частот: коефіцієнт 0,96 на 16 кГц — зріз ~100 Гц. Прибирає постійну
+// складову й гул нижче 100 Гц, який на платі був основним шумом; голосу він не шкодить.
+#define MIC_HPF 0.96f
 #define MIC_QUEUE_CHUNKS 10                 // 1 с запасу
 #define SPK_BUFFER_BYTES (AUDIO_SPK_RATE * 2 * 4)  // 4 с запасу в PSRAM
 #define SPK_FRAME 480                       // 20 мс за один запис у I2S
@@ -50,7 +53,7 @@ static void mic_task(void *arg)
 {
     static int32_t raw[AUDIO_MIC_CHUNK];
     static int16_t pcm[AUDIO_MIC_CHUNK];
-    // Фільтр, що прибирає постійну складову (у INMP441 вона невелика, але є).
+    // Фільтр високих частот (MIC_HPF): постійна складова й гул.
     float prev_in = 0, prev_out = 0;
     for (;;) {
         size_t got = 0;
@@ -60,7 +63,7 @@ static void mic_task(void *arg)
         size_t n = got / sizeof(raw[0]);
         for (size_t i = 0; i < n; i++) {
             float x = (float)(raw[i] >> MIC_SHIFT);
-            float y = x - prev_in + 0.995f * prev_out;
+            float y = x - prev_in + MIC_HPF * prev_out;
             prev_in = x;
             prev_out = y;
             if (y > 32767.f) {

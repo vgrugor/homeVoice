@@ -61,7 +61,7 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | 1.8" ST7735S SPI display, 128×160 | face, phases, short text |
 | AM312 PIR sensor | motion |
 | Photoresistor + 10 kΩ resistor | ambient light |
-| 100 kΩ resistor (amp GAIN), 470–1000 µF capacitor (amp power), USB-C data cable | |
+| 470–1000 µF capacitor (amp power), USB-C data cable | |
 
 ### Wiring
 
@@ -74,13 +74,15 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | | VDD / GND | 3V3 / GND |
 | Amplifier MAX98357A | BCLK / LRC / DIN | GPIO15 / GPIO16 / GPIO7 |
 | | VIN / GND | 5V / GND |
-| | GAIN | VIN through 100 kΩ |
+| | GAIN | VIN (6 dB gain) |
 | Display ST7735S | SCK / SDA / CS / DC / RESET | GPIO12 / GPIO11 / GPIO10 / GPIO9 / GPIO8 |
-| | VCC, LED / GND | 3V3 / GND |
+| | VCC / LED / GND | 5V (the module has its own 3.3 V regulator) / 3V3 / GND |
 | PIR AM312 | OUT | GPIO14 |
 | Light sensor | divider midpoint (3V3 → photoresistor → midpoint → 10 kΩ → GND) | GPIO1 (ADC1) |
 
 The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor across the amplifier's VIN and GND.
+
+On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `5V` pin is not powered from USB until the **IN-OUT** solder pads next to the connectors are bridged. Without that the amplifier stays silent. Once bridged, never feed the `5V` pin from another supply while USB is connected.
 
 ## Repository layout
 

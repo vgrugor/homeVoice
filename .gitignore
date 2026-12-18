@@ -4,3 +4,4 @@ tools/llm-eval/results/
 .DS_Store
 __pycache__/
 tools/phrases/preview/
+/mic.wav

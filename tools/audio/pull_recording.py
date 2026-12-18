@@ -21,6 +21,7 @@ import wave
 import serial
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+B64 = re.compile(r"[A-Za-z0-9+/]+=*")
 
 
 def main() -> int:
@@ -40,8 +41,13 @@ def main() -> int:
 
     rate, chunks, dumping = 16000, [], False
     deadline = time.time() + args.timeout
+    pending = b""
     while time.time() < deadline:
-        line = ANSI.sub("", s.readline().decode("utf-8", "replace")).strip()
+        pending += s.readline()
+        if not pending.endswith(b"\n"):
+            continue  # readline повернувся за таймаутом посеред рядка — дочитуємо
+        line = ANSI.sub("", pending.decode("utf-8", "replace")).strip()
+        pending = b""
         if not line:
             continue
         if line.startswith("AUDIO_DUMP_BEGIN"):
@@ -52,7 +58,10 @@ def main() -> int:
         elif line == "AUDIO_DUMP_END":
             break
         elif dumping:
-            chunks.append(base64.b64decode(line))
+            if B64.fullmatch(line) and len(line) % 4 == 0:
+                chunks.append(base64.b64decode(line))
+            else:
+                print(f"! пропущено рядок посеред запису: {line[:80]}")
         elif "homevoice" in line or "audio" in line or line.startswith("E ("):
             print(line)
     else:

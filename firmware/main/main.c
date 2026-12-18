@@ -15,7 +15,9 @@
 
 #include "audio.h"
 #include "display.h"
+#include "freertos/semphr.h"
 #include "mbedtls/base64.h"
+#include "wakeword.h"
 #include "live_core.h"
 
 #if __has_include("secrets.h")
@@ -39,6 +41,8 @@ extern const uint8_t listen_pcm_start[] asm("_binary_listen_1_pcm_start");
 extern const uint8_t listen_pcm_end[] asm("_binary_listen_1_pcm_end");
 
 #define TEST_RECORD_CHUNKS 30  // 3 с
+// 1 — після запуску перевірити звук і екран (задачі 03 і 07); 0 — одразу слухати «Alexa».
+#define RUN_HARDWARE_SELF_TEST 0
 
 // Довжина префікса не більше max байтів, що не розрізає символ UTF-8 навпіл.
 static size_t utf8_prefix_len(const char *s, size_t max)
@@ -95,13 +99,16 @@ static void dump_recording(const int16_t *rec, size_t n)
         size_t part = total - off < 570 ? total - off : 570;
         mbedtls_base64_encode(line, sizeof(line), &len, bytes + off, part);
         printf("%.*s\n", (int)len, line);
+        // Вивід у UART іде без драйвера й не віддає процесор: без паузи за ~10 с друку
+        // спрацьовує сторожовий таймер задач.
+        vTaskDelay(1);
     }
     printf("AUDIO_DUMP_END\n");
     fflush(stdout);
 }
 
 // Перевірка звуку (задача 03): тон, Заготовлена фраза, запис 3 с і його повтор.
-static void audio_self_test(void)
+__attribute__((unused)) static void audio_self_test(void)
 {
     ESP_LOGI(TAG, "Тест звуку: гучність %d %%", audio_get_volume());
 
@@ -153,6 +160,35 @@ static void audio_self_test(void)
     ESP_LOGI(TAG, "Тест звуку завершено. Щоб повторити, натисни RESET на платі.");
 }
 
+// Перевірка Слова активації (задача 06): на «Alexa» — Стан «слухаю» і фраза «Слухаю».
+static SemaphoreHandle_t wake_sem;
+
+static void on_wake(void *ctx)
+{
+    xSemaphoreGive(wake_sem);
+}
+
+static void wake_word_test(void)
+{
+    wake_sem = xSemaphoreCreateBinary();
+    if (wakeword_start(on_wake, NULL) != ESP_OK) {
+        ESP_LOGE(TAG, "Слово активації не запустилося");
+        return;
+    }
+    ESP_LOGI(TAG, "Скажи «Alexa». Вільно: PSRAM %u КБ, внутрішня RAM %u КБ",
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+             (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+    for (int count = 1;; count++) {
+        xSemaphoreTake(wake_sem, portMAX_DELAY);
+        ESP_LOGI(TAG, "Спрацювання №%d", count);
+        display_show_phase(UI_PHASE_LISTENING);
+        audio_play(listen_pcm_start, (size_t)(listen_pcm_end - listen_pcm_start), portMAX_DELAY);
+        audio_play_wait(pdMS_TO_TICKS(5000));
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        display_show_idle();
+    }
+}
+
 void app_main(void)
 {
     uint32_t flash_size = 0;
@@ -194,6 +230,7 @@ void app_main(void)
         ESP_LOGE(TAG, "Звук не запустився");
         return;
     }
+#if RUN_HARDWARE_SELF_TEST
     audio_self_test();
 
     // Перевірка екрана (задача 07): усі емоції по черзі, потім спокій.
@@ -202,4 +239,6 @@ void app_main(void)
         vTaskDelay(pdMS_TO_TICKS(1500));
     }
     display_show_idle();
+#endif
+    wake_word_test();
 }
