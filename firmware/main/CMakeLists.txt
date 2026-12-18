@@ -1,7 +1,7 @@
 idf_component_register(
     SRCS "main.c" "app.c"
     INCLUDE_DIRS "."
-    PRIV_REQUIRES esp_psram spi_flash display freertos live conversation audio mbedtls wakeword net live_client esp_timer esp_hw_support timers
+    PRIV_REQUIRES esp_psram spi_flash display freertos live conversation audio mbedtls wakeword net live_client esp_timer esp_hw_support timers motion esp_driver_gpio
     # Системна інструкція живе в одному місці: її ж перевіряють скрипти в tools/llm-eval.
     EMBED_TXTFILES "${PROJECT_DIR}/../tools/llm-eval/system_prompt.md"
     # Заготовлені фрази (tools/phrases/generate.py).

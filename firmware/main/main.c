@@ -196,6 +196,8 @@ void app_main(void)
              (unsigned)prompt_len, (int)shown, system_prompt_start);
 
     ESP_LOGI(TAG, "Секрети з %s, Wi-Fi: %s", SECRETS_SOURCE, WIFI_SSID);
+    // Київ, з переходом на літній час; час — з NTP після підключення до Wi-Fi.
+    net_set_timezone("EET-2EEST,M3.5.0/3,M10.5.0/4");
     // Wi-Fi підключається у фоні, поки запускаються екран, звук і Слово активації.
     if (net_start(WIFI_SSID, WIFI_PASSWORD) != ESP_OK) {
         ESP_LOGE(TAG, "Wi-Fi не запустився");

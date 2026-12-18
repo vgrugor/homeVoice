@@ -1,11 +1,14 @@
 #include "net.h"
 
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
+#include "esp_netif_sntp.h"
 #include "esp_wifi.h"
 #include "freertos/event_groups.h"
 #include "nvs_flash.h"
@@ -22,6 +25,19 @@ static esp_timer_handle_t retry_timer;
 static int retry_ms = RETRY_MIN_MS;
 
 static int last_reason;
+static volatile bool time_known;
+static bool sntp_started;
+
+static void on_time_sync(struct timeval *tv)
+{
+    time_known = true;
+    time_t now = tv->tv_sec;
+    struct tm local;
+    localtime_r(&now, &local);
+    char buf[32];
+    strftime(buf, sizeof buf, "%Y-%m-%d %H:%M:%S", &local);
+    ESP_LOGI(TAG, "Час синхронізовано: %s", buf);
+}
 
 static void retry_cb(void *arg)
 {
@@ -71,6 +87,12 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *ip = data;
         ESP_LOGI(TAG, "Wi-Fi підключено, IP " IPSTR, IP2STR(&ip->ip_info.ip));
+        if (!sntp_started) {
+            sntp_started = true;
+            esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+            cfg.sync_cb = on_time_sync;
+            esp_netif_sntp_init(&cfg);
+        }
         retry_ms = RETRY_MIN_MS;
         xEventGroupSetBits(events, CONNECTED_BIT);
     }
@@ -125,4 +147,26 @@ int net_rssi(void)
 {
     wifi_ap_record_t ap;
     return esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
+}
+
+void net_set_timezone(const char *tz)
+{
+    setenv("TZ", tz, 1);
+    tzset();
+}
+
+bool net_time_known(void)
+{
+    return time_known;
+}
+
+int net_local_minute(void)
+{
+    if (!time_known) {
+        return -1;
+    }
+    time_t now = time(NULL);
+    struct tm local;
+    localtime_r(&now, &local);
+    return local.tm_hour * 60 + local.tm_min;
 }

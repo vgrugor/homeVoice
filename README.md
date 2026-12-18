@@ -84,6 +84,7 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | Display ST7735S | SCK / SDA / CS / DC / RESET | GPIO12 / GPIO11 / GPIO10 / GPIO9 / GPIO8 |
 | | VCC / LED / GND | 5V (the module has its own 3.3 V regulator) / 3V3 / GND |
 | PIR AM312 | OUT | GPIO14 |
+| | VCC / GND | 3V3 / GND |
 | Light sensor | divider midpoint (3V3 → photoresistor → midpoint → 10 kΩ → GND) | GPIO1 (ADC1) |
 
 The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor across the amplifier's VIN and GND.
@@ -167,7 +168,8 @@ cd tools/llm-eval
 | Wi-Fi and WebSocket to Gemini Live | works on the board in a test mode; needs a strong Wi-Fi signal |
 | Putting it together: the first working version | done: wake word → question → spoken reply, session memory between questions |
 | Timers: set, list and cancel by voice, ringing with a spoken announcement, countdown on screen | done (second slice) |
-| Motion jokes, quiet hours, light sensor | next versions |
+| Motion jokes and quiet hours (23:00–08:00, NTP time) | done; the BOOT button stands in for the PIR sensor until it is wired |
+| Light sensor | next versions |
 
 ## Privacy
 

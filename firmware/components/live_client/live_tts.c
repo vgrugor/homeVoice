@@ -51,7 +51,13 @@ static void on_core_event(void *ctx, const live_event_t *ev)
         if (t->len + n > t->cap) {
             n = t->cap - t->len;  // довше за max_ms — обрізаємо
         }
-        memcpy(t->pcm + t->len, ev->audio.pcm, n);
+        if (t->cfg->on_audio) {
+            if (n) {
+                t->cfg->on_audio(t->cfg->ctx, ev->audio.pcm, n);
+            }
+        } else {
+            memcpy(t->pcm + t->len, ev->audio.pcm, n);
+        }
         t->len += n;
         break;
     }
@@ -77,7 +83,7 @@ static char *build_setup(const live_tts_config_t *cfg)
     cJSON_AddStringToObject(voice, "voiceName", cfg->voice);
     cJSON_AddStringToObject(speech, "languageCode", cfg->language);
     cJSON *part = cJSON_CreateObject();
-    cJSON_AddStringToObject(part, "text", TTS_PROMPT);
+    cJSON_AddStringToObject(part, "text", cfg->system_prompt ? cfg->system_prompt : TTS_PROMPT);
     cJSON_AddItemToArray(cJSON_AddArrayToObject(cJSON_AddObjectToObject(setup, "systemInstruction"), "parts"), part);
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -145,8 +151,8 @@ esp_err_t live_tts_say(const live_tts_config_t *cfg, const char *text, uint8_t *
     tts_t t = {.cfg = cfg};
     t.events = xEventGroupCreate();
     t.cap = (size_t)cfg->max_ms * OUT_BYTES_PER_MS;
-    t.pcm = heap_caps_malloc(t.cap, MALLOC_CAP_SPIRAM);
-    if (!t.events || !t.pcm) {
+    t.pcm = cfg->on_audio ? NULL : heap_caps_malloc(t.cap, MALLOC_CAP_SPIRAM);
+    if (!t.events || (!cfg->on_audio && !t.pcm)) {
         vEventGroupDelete(t.events);
         free(t.pcm);
         return ESP_ERR_NO_MEM;
@@ -191,7 +197,7 @@ esp_err_t live_tts_say(const live_tts_config_t *cfg, const char *text, uint8_t *
     free(t.rx);
     vEventGroupDelete(t.events);
     if (err == ESP_OK) {
-        *pcm = t.pcm;
+        *pcm = t.pcm;   // з on_audio — NULL
         *len = t.len;
         ESP_LOGI(TAG, "Озвучено за %lld мс: %u мс звуку", (esp_timer_get_time() - t0) / 1000,
                  (unsigned)(t.len / OUT_BYTES_PER_MS));

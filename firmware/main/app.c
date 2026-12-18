@@ -28,7 +28,9 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "live_client.h"
+#include "driver/gpio.h"
 #include "live_tts.h"
+#include "motion.h"
 #include "net.h"
 #include "timers.h"
 #include "wakeword.h"
@@ -95,6 +97,19 @@ static void make_signal(void)
     }
     signal_len = (size_t)n * sizeof(int16_t);
 }
+
+// ---------------------------------------------------------------- Жарти на рух
+
+// Датчик AM312 (високий рівень, поки є рух) і кнопка BOOT, що імітує його, поки датчика нема.
+#define MOTION_PIR_GPIO 14
+#define MOTION_BUTTON_GPIO 0
+// Тихі години й часовий пояс (spec.md третього зрізу).
+#define QUIET_START_MIN (23 * 60)
+#define QUIET_END_MIN (8 * 60)
+#define JOKE_MAX_MS 20000
+
+static motion_t mot;
+static const char *alexa_prompt;
 
 static void ring_play(const void *pcm, size_t len)
 {
@@ -538,6 +553,114 @@ static void mic_task(void *arg)
     }
 }
 
+// Пристрій зайнятий для Жарту: Звернення, відкрита Сесія або Дзвінок (поточний чи в черзі).
+static bool device_busy(void)
+{
+    xSemaphoreTake(conv_lock, portMAX_DELAY);
+    bool busy = conv.state != CONV_IDLE || conv.connected || conv.connecting;
+    xSemaphoreGive(conv_lock);
+    xSemaphoreTake(timers_lock, portMAX_DELAY);
+    busy = busy || tmr.step != TIMERS_RING_NONE || tmr.queue_count > 0;
+    xSemaphoreGive(timers_lock);
+    return busy;
+}
+
+static void timers_event(timers_event_t e)
+{
+    xSemaphoreTake(timers_lock, portMAX_DELAY);
+    timers_handle(&tmr, e, now_ms());
+    xSemaphoreGive(timers_lock);
+}
+
+static void joke_audio(void *ctx, const uint8_t *pcm, size_t len)
+{
+    bool *started = ctx;
+    if (!*started) {
+        *started = true;
+        display_show_phase(UI_PHASE_SPEAKING);
+    }
+    audio_play(pcm, len, portMAX_DELAY);
+}
+
+// Жарт на рух окремим коротким з'єднанням; звук грає, щойно надходить. true — прозвучав.
+static bool tell_joke(void)
+{
+    timers_event(TIMERS_EV_BUSY);  // Дзвінок, що спливе зараз, дочекається кінця Жарту
+    bool started = false;
+    live_tts_config_t cfg = tts_cfg;
+    cfg.system_prompt = alexa_prompt;
+    cfg.max_ms = JOKE_MAX_MS;
+    cfg.on_audio = joke_audio;
+    cfg.ctx = &started;
+    uint8_t *pcm = NULL;
+    size_t len = 0;
+    int64_t t0 = esp_timer_get_time();
+    bool ok = live_tts_say(&cfg, "[подія: рух]", &pcm, &len) == ESP_OK;
+    audio_play_wait(pdMS_TO_TICKS(JOKE_MAX_MS));
+    ESP_LOGI(TAG, "Жарт на рух: %s, %u мс звуку, усього %lld мс", ok ? "прозвучав" : "не вдався",
+             (unsigned)(len / 48), (esp_timer_get_time() - t0) / 1000);
+    xSemaphoreTake(conv_lock, portMAX_DELAY);
+    bool idle = conv.state == CONV_IDLE;
+    xSemaphoreGive(conv_lock);
+    if (idle) {  // якщо поки звучав Жарт, почалося Звернення, екран і Дзвінки веде воно
+        display_show_idle();
+        timers_event(TIMERS_EV_IDLE);
+    }
+    return ok;
+}
+
+static void motion_task(void *arg)
+{
+    gpio_config_t pins = {
+        .pin_bit_mask = (1ULL << MOTION_PIR_GPIO) | (1ULL << MOTION_BUTTON_GPIO),
+        .mode = GPIO_MODE_INPUT,
+    };
+    gpio_config(&pins);
+    gpio_set_pull_mode(MOTION_PIR_GPIO, GPIO_PULLDOWN_ONLY);   // без датчика — тиша
+    gpio_set_pull_mode(MOTION_BUTTON_GPIO, GPIO_PULLUP_ONLY);  // BOOT замикає на GND
+    int pir_prev = gpio_get_level(MOTION_PIR_GPIO);
+    int button_prev = gpio_get_level(MOTION_BUTTON_GPIO);
+    uint32_t silent_until = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(TICK_MS));
+        int pir = gpio_get_level(MOTION_PIR_GPIO);
+        int button = gpio_get_level(MOTION_BUTTON_GPIO);
+        bool moved = (pir && !pir_prev) || (!button && button_prev);
+        pir_prev = pir;
+        button_prev = button;
+
+        if (silent_until && (int32_t)(now_ms() - silent_until) >= 0) {
+            silent_until = 0;
+            if (!device_busy()) {
+                display_show_idle();
+            }
+        }
+        if (!moved) {
+            continue;
+        }
+        int minute = net_local_minute();
+        motion_conditions_t c = {
+            .busy = device_busy(),
+            .quiet = minute < 0 || motion_is_quiet(minute, QUIET_START_MIN, QUIET_END_MIN),
+            .online = net_connected(),
+        };
+        motion_decision_t d = motion_on_movement(&mot, &c, now_ms());
+        ESP_LOGI(TAG, "Рух (%s): %s", pir ? "датчик" : "кнопка",
+                 d == MOTION_JOKE ? "Жарт" : d == MOTION_SILENT ? "емоція без звуку" : "нічого");
+        if (d == MOTION_JOKE) {
+            bool ok = tell_joke();
+            motion_joke_done(&mot, ok, now_ms());
+            if (!ok) {
+                d = MOTION_SILENT;
+            }
+        }
+        if (d == MOTION_SILENT) {
+            display_show_emotion(UI_EMOTION_SURPRISED);
+            silent_until = now_ms() + MOTION_SILENT_MS;
+        }
+    }
+}
+
 void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
 {
     ph = phrases;
@@ -546,6 +669,8 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     cmds = xQueueCreate(16, sizeof(cmd_t));
     synth_jobs = xQueueCreate(TIMERS_MAX, sizeof(synth_job_t));
     timers_init(&tmr, on_timers_action, NULL);
+    motion_init(&mot);
+    alexa_prompt = client->system_prompt;
     make_signal();
     tts_cfg = (live_tts_config_t){
         .api_key = client->api_key,
@@ -574,5 +699,6 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     xTaskCreate(worker_task, "worker", 6144, NULL, 6, NULL);
     xTaskCreate(mic_task, "mic_up", 4096, NULL, 6, NULL);
     xTaskCreate(synth_task, "synth", 6144, NULL, 4, NULL);
+    xTaskCreate(motion_task, "motion", 6144, NULL, 4, NULL);
     ESP_LOGI(TAG, "Готова. Скажи «Alexa»");
 }
