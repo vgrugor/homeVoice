@@ -116,6 +116,13 @@ static int shots(const char *dir, const void *ttf, size_t ttf_size)
     advance(160);
     err |= save_ppm(dir, "phase-speaking");
 
+    // Сесія відкрита, лишилось ~60 %.
+    ui_show_idle();
+    ui_set_session(600);
+    advance(100);
+    err |= save_ppm(dir, "session-bar");
+    ui_set_session(0);
+
     // Таймери (другий зріз).
     ui_show_idle();
     ui_set_countdown("чай 04:59");

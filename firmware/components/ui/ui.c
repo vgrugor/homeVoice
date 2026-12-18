@@ -41,6 +41,8 @@ static const lv_font_t *ring_font;
 static lv_obj_t *countdown;   // відлік найближчого Таймера внизу екрана спокою
 static lv_obj_t *ring_label;  // мітка Таймера, що дзвонить
 static lv_obj_t *note;        // текст show_text угорі
+static lv_obj_t *session_track, *session_bar;  // скільки лишилось до кінця Сесії
+static int32_t session_px;    // ширина смужки; 0 — Сесії немає
 static lv_timer_t *note_timer;
 static bool face_mode;        // показано обличчя (спокій або емоція), а не Стан
 
@@ -150,6 +152,22 @@ void ui_init(const void *ttf_data, size_t ttf_size)
     lv_obj_align(ring_label, LV_ALIGN_BOTTOM_MID, 0, -4);
     lv_obj_set_hidden(ring_label, true);
 
+    // Смужка Сесії: тьмяна доріжка на всю ширину і яскрава частина, що коротшає.
+    session_track = lv_obj_create(scr);
+    lv_obj_remove_style_all(session_track);
+    lv_obj_set_size(session_track, SCREEN_W, 3);
+    lv_obj_set_pos(session_track, 0, 0);
+    lv_obj_set_style_bg_color(session_track, COLOR_LISTEN, 0);
+    lv_obj_set_style_bg_opa(session_track, LV_OPA_20, 0);
+    session_bar = lv_obj_create(scr);
+    lv_obj_remove_style_all(session_bar);
+    lv_obj_set_size(session_bar, SCREEN_W, 3);
+    lv_obj_set_pos(session_bar, 0, 0);
+    lv_obj_set_style_bg_color(session_bar, COLOR_LISTEN, 0);
+    lv_obj_set_style_bg_opa(session_bar, LV_OPA_COVER, 0);
+    lv_obj_set_hidden(session_track, true);
+    lv_obj_set_hidden(session_bar, true);
+
     note = lv_label_create(scr);
     lv_obj_set_style_text_font(note, label_font, 0);
     lv_obj_set_style_text_color(note, COLOR_FACE, 0);
@@ -249,6 +267,13 @@ static void update_countdown(void)
     bool show = face_mode && lv_obj_is_hidden(ring_label) &&
                 lv_label_get_text(countdown)[0] != 0;
     lv_obj_set_hidden(countdown, !show);
+    // Смужка Сесії — теж лише на обличчі.
+    bool bar = face_mode && session_px > 0;
+    lv_obj_set_hidden(session_track, !bar);
+    lv_obj_set_hidden(session_bar, !bar);
+    if (bar) {
+        lv_obj_set_width(session_bar, session_px);
+    }
 }
 
 static void show_badge(const char *text, lv_color_t color)
@@ -414,4 +439,11 @@ void ui_show_text(const char *text)
     lv_timer_set_repeat_count(note_timer, 1);
     lv_timer_reset(note_timer);
     lv_timer_resume(note_timer);
+}
+
+void ui_set_session(int remaining_permille)
+{
+    int32_t px = remaining_permille <= 0 ? 0 : (SCREEN_W * remaining_permille + 999) / 1000;
+    session_px = px > SCREEN_W ? SCREEN_W : px;
+    update_countdown();
 }

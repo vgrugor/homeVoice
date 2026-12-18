@@ -433,6 +433,30 @@ static void update_countdown(void)
     }
 }
 
+// Смужка вгорі: скільки лишилось до того, як пристрій сам закриє Сесію після тиші.
+// Оновлюється, лише коли змінилась її ширина в пікселях (160 кроків за 110 с).
+static void update_session_bar(void)
+{
+    static int shown_px = -1;
+    int permille = 0;
+    uint32_t now = now_ms();
+    xSemaphoreTake(conv_lock, portMAX_DELAY);
+    if (conv.connected) {
+        if (conv.state == CONV_IDLE && conv.session_deadline) {
+            int32_t left = (int32_t)(conv.session_deadline - now);
+            permille = left > 0 ? (int)((int64_t)left * 1000 / CONV_SESSION_IDLE_MS) : 0;
+        } else {
+            permille = 1000;  // посеред Звернення відлік ще не почався
+        }
+    }
+    xSemaphoreGive(conv_lock);
+    int px = (160 * permille + 999) / 1000;
+    if (px != shown_px) {
+        shown_px = px;
+        display_set_session(permille);
+    }
+}
+
 static void run_tool(const cmd_t *call)
 {
     ESP_LOGI(TAG, "Функція %s(%s)", call->name, call->args);
@@ -509,6 +533,7 @@ static void worker_task(void *arg)
         timers_tick(&tmr, now_ms());
         xSemaphoreGive(timers_lock);
         update_countdown();
+        update_session_bar();
     }
 }
 

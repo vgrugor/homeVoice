@@ -26,6 +26,12 @@ Timers and short text (the model calls `set_timer` and `show_text`): a countdown
 | :---: | :---: | :---: |
 | <img src="docs/images/screens/timer-countdown.png" width="200" alt="Idle face with a yellow countdown: чай 04:59"> | <img src="docs/images/screens/timer-ring.png" width="200" alt="Surprised face with the label Пельмені"> | <img src="docs/images/screens/show-text.png" width="200" alt="Speaking phase with 14 + 39 = 53 on top"> |
 
+While a session is open (Alexa remembers the conversation), a thin cyan bar at the top shrinks over the 2 minutes until the device closes it:
+
+| open session |
+| :---: |
+| <img src="docs/images/screens/session-bar.png" width="200" alt="Idle face with a cyan bar at the top, about 60 percent long"> |
+
 The eyes blink, the listening frame pulses, the dots blink in turn and the mouth moves. These screenshots come from the [PC simulator](#screen-simulator), which runs the same UI code as the firmware.
 
 ## How it works

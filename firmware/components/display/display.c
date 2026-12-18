@@ -192,3 +192,10 @@ void display_show_text(const char *text)
     ui_show_text(text);
     xSemaphoreGive(lvgl_lock);
 }
+
+void display_set_session(int remaining_permille)
+{
+    xSemaphoreTake(lvgl_lock, portMAX_DELAY);
+    ui_set_session(remaining_permille);
+    xSemaphoreGive(lvgl_lock);
+}
