@@ -7,7 +7,6 @@
 #include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "esp_timer.h"
 #include "esp_websocket_client.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -34,25 +33,6 @@ static char *rx;
 static size_t rx_cap;
 static char *audio_msg;            // буфер одного повідомлення зі звуком мікрофона
 static size_t audio_msg_cap;
-
-// Діагностика прийому: раз на секунду, поки щось приходить.
-static int stat_msgs;
-static size_t stat_bytes;     // байти фрагментів, зокрема недозібраних повідомлень
-static int64_t stat_at;
-
-static void count_rx(size_t fragment_bytes, bool message_done, int op, int payload_len)
-{
-    stat_msgs += message_done;
-    stat_bytes += fragment_bytes;
-    int64_t now = esp_timer_get_time();
-    if (now - stat_at >= 1000000) {
-        ESP_LOGI(TAG, "Прийом: %u КБ, повних повідомлень %d за %lld мс (останній кадр op=%d, %d байтів)",
-                 (unsigned)(stat_bytes / 1024), stat_msgs, (now - stat_at) / 1000, op, payload_len);
-        stat_msgs = 0;
-        stat_bytes = 0;
-        stat_at = now;
-    }
-}
 
 static void report_closed(live_close_t why)
 {
@@ -132,7 +112,6 @@ static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data
             break;
         }
         memcpy(rx + d->payload_offset, d->data_ptr, d->data_len);
-        count_rx(d->data_len, d->payload_offset + d->data_len >= d->payload_len, d->op_code, d->payload_len);
         if (d->payload_offset + d->data_len >= d->payload_len) {
             rx[d->payload_len] = 0;
             if (live_core_handle_message(&core, rx, d->payload_len) != LIVE_OK) {
