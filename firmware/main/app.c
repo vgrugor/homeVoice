@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "audio.h"
+#include "cJSON.h"
 #include "conversation.h"
 #include "display.h"
 #include "esp_heap_caps.h"
@@ -26,7 +27,9 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "live_client.h"
+#include "live_tts.h"
 #include "net.h"
+#include "timers.h"
 #include "wakeword.h"
 
 static const char *TAG = "app";
@@ -53,10 +56,103 @@ typedef struct {
     char model[32];
     char id[48];
     char name[32];
-    char args[160];
+    char args[512];   // Оголошення таймера буває довгим
 } cmd_t;
 
 static QueueHandle_t cmds;
+
+// ---------------------------------------------------------------- таймери
+
+#define ANNOUNCEMENT_MAX_MS 8000
+
+// Ядро таймерів і озвучені Оголошення — під timers_lock.
+static timers_t tmr;
+static SemaphoreHandle_t timers_lock;
+static struct {
+    int id;          // 0 — вільно
+    uint8_t *pcm;
+    size_t len;
+} announcements[TIMERS_MAX * 2];
+static live_tts_config_t tts_cfg;
+
+typedef struct {
+    int id;
+    char text[512];
+} synth_job_t;
+
+static QueueHandle_t synth_jobs;
+
+static void free_announcement(int id)
+{
+    for (size_t i = 0; i < sizeof announcements / sizeof announcements[0]; i++) {
+        if (announcements[i].id == id) {
+            free(announcements[i].pcm);
+            announcements[i].id = 0;
+            announcements[i].pcm = NULL;
+        }
+    }
+}
+
+// Дії ядра таймерів (викликаються під timers_lock).
+static void on_timers_action(void *ctx, const timers_action_t *a)
+{
+    switch (a->type) {
+    case TIMERS_ACT_SYNTHESIZE: {
+        synth_job_t job = {.id = a->id};
+        strlcpy(job.text, a->text, sizeof job.text);
+        if (xQueueSend(synth_jobs, &job, 0) != pdTRUE) {
+            timers_announcement_done(&tmr, a->id, false);
+        }
+        break;
+    }
+    case TIMERS_ACT_DISCARD:
+        free_announcement(a->id);
+        break;
+    // Дзвінок на динаміку — задача 04; поки лише журнал.
+    case TIMERS_ACT_SHOW_RING:
+        ESP_LOGI(TAG, "Дзвінок таймера «%s»", a->text);
+        break;
+    case TIMERS_ACT_PLAY_SIGNAL:
+        ESP_LOGI(TAG, "Дзвінок: сигнал");
+        break;
+    case TIMERS_ACT_PLAY_ANNOUNCEMENT:
+        ESP_LOGI(TAG, "Дзвінок: Оголошення таймера %d", a->id);
+        break;
+    case TIMERS_ACT_PLAY_FALLBACK:
+        ESP_LOGI(TAG, "Дзвінок: «Пора, роби!»");
+        break;
+    }
+}
+
+// Озвучення Оголошень по одному, окремим з'єднанням поруч із Сесією.
+static void synth_task(void *arg)
+{
+    synth_job_t job;
+    for (;;) {
+        xQueueReceive(synth_jobs, &job, portMAX_DELAY);
+        uint8_t *pcm = NULL;
+        size_t len = 0;
+        bool ok = live_tts_say(&tts_cfg, job.text, &pcm, &len) == ESP_OK;
+        xSemaphoreTake(timers_lock, portMAX_DELAY);
+        bool keep = timers_announcement_done(&tmr, job.id, ok) && ok;
+        if (keep) {
+            keep = false;
+            for (size_t i = 0; i < sizeof announcements / sizeof announcements[0]; i++) {
+                if (announcements[i].id == 0) {
+                    announcements[i].id = job.id;
+                    announcements[i].pcm = pcm;
+                    announcements[i].len = len;
+                    keep = true;
+                    break;
+                }
+            }
+        }
+        xSemaphoreGive(timers_lock);
+        if (!keep) {
+            free(pcm);  // Таймер уже скасовано або відзвучав
+        }
+    }
+}
 
 static void post(const cmd_t *cmd)
 {
@@ -198,11 +294,65 @@ static void on_live_closed(void *ctx, live_close_t why)
 
 static const char *EMOTIONS[] = {"neutral", "happy", "sad", "surprised", "thinking", "sleepy", "confused"};
 
-// Поки що справжня лише show_emotion; таймери й show_text — у наступних зрізах.
+static char *timer_function(const char *name, const cJSON *args)
+{
+    cJSON *res = cJSON_CreateObject();
+    uint32_t now = now_ms();
+    xSemaphoreTake(timers_lock, portMAX_DELAY);
+    if (strcmp(name, "set_timer") == 0) {
+        int id = 0;
+        const cJSON *seconds = cJSON_GetObjectItem(args, "seconds");
+        timers_result_t r = timers_set(&tmr, now, cJSON_IsNumber(seconds) ? seconds->valueint : 0,
+                                       cJSON_GetStringValue(cJSON_GetObjectItem(args, "label")),
+                                       cJSON_GetStringValue(cJSON_GetObjectItem(args, "announcement")), &id);
+        if (r == TIMERS_OK) {
+            cJSON_AddNumberToObject(res, "id", id);
+        } else {
+            cJSON_AddStringToObject(res, "error", r == TIMERS_ERR_FULL ? "вже 5 таймерів" : "від 1 с до 24 год");
+        }
+    } else if (strcmp(name, "list_timers") == 0) {
+        timers_info_t info[TIMERS_MAX];
+        int n = timers_list(&tmr, now, info, TIMERS_MAX);
+        cJSON *arr = cJSON_AddArrayToObject(res, "timers");
+        for (int i = 0; i < n; i++) {
+            cJSON *o = cJSON_CreateObject();
+            cJSON_AddNumberToObject(o, "id", info[i].id);
+            cJSON_AddStringToObject(o, "label", info[i].label);
+            cJSON_AddNumberToObject(o, "remaining_seconds", info[i].remaining_seconds);
+            cJSON_AddItemToArray(arr, o);
+        }
+    } else {  // cancel_timer
+        const cJSON *id = cJSON_GetObjectItem(args, "id");
+        if (cJSON_IsNumber(id) && timers_cancel(&tmr, id->valueint)) {
+            cJSON_AddStringToObject(res, "result", "ok");
+        } else {
+            cJSON_AddStringToObject(res, "error", "немає таймера з таким id");
+        }
+    }
+    xSemaphoreGive(timers_lock);
+    char *out = cJSON_PrintUnformatted(res);
+    cJSON_Delete(res);
+    return out;
+}
+
+// show_text — задача 05; поки «ще не вмію».
 static void run_tool(const cmd_t *call)
 {
     ESP_LOGI(TAG, "Функція %s(%s)", call->name, call->args);
     const char *result = "{\"result\":\"ще не вмію\"}";
+    if (strcmp(call->name, "set_timer") == 0 || strcmp(call->name, "list_timers") == 0 ||
+        strcmp(call->name, "cancel_timer") == 0) {
+        cJSON *args = cJSON_Parse(call->args);
+        if (!args) {
+            args = cJSON_CreateObject();  // зламаний JSON — як без аргументів: ядро скаже, що не так
+        }
+        char *res = timer_function(call->name, args);
+        cJSON_Delete(args);
+        ESP_LOGI(TAG, "  → %s", res);
+        live_client_send_tool_response(call->id, call->name, res, call->silent);
+        cJSON_free(res);
+        return;
+    }
     if (strcmp(call->name, "show_emotion") == 0) {
         for (int i = 0; i < UI_EMOTION_COUNT; i++) {
             char needle[32];
@@ -245,6 +395,9 @@ static void worker_task(void *arg)
         xSemaphoreTake(conv_lock, portMAX_DELAY);
         conv_tick(&conv, now_ms());
         xSemaphoreGive(conv_lock);
+        xSemaphoreTake(timers_lock, portMAX_DELAY);
+        timers_tick(&tmr, now_ms());
+        xSemaphoreGive(timers_lock);
     }
 }
 
@@ -293,7 +446,18 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
 {
     ph = phrases;
     conv_lock = xSemaphoreCreateMutex();
+    timers_lock = xSemaphoreCreateMutex();
     cmds = xQueueCreate(16, sizeof(cmd_t));
+    synth_jobs = xQueueCreate(TIMERS_MAX, sizeof(synth_job_t));
+    timers_init(&tmr, on_timers_action, NULL);
+    tts_cfg = (live_tts_config_t){
+        .api_key = client->api_key,
+        .model = "gemini-3.8-live",
+        .voice = client->voice,
+        .language = client->language,
+        .max_ms = ANNOUNCEMENT_MAX_MS,
+        .timeout_ms = 20000,
+    };
 
     conv_config_t conv_cfg = {
         .primary_model = "gemini-3.8-live",
@@ -312,5 +476,6 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     }
     xTaskCreate(worker_task, "worker", 6144, NULL, 6, NULL);
     xTaskCreate(mic_task, "mic_up", 4096, NULL, 6, NULL);
+    xTaskCreate(synth_task, "synth", 6144, NULL, 4, NULL);
     ESP_LOGI(TAG, "Готова. Скажи «Alexa»");
 }
