@@ -15,6 +15,7 @@ typedef struct {
 typedef struct {
     pcm_clip_t listen[3], heard[3];
     pcm_clip_t not_heard, no_connection, quota;
+    pcm_clip_t timer_fallback;   // «Пора, роби!» — Оголошення таймера немає
 } app_phrases_t;
 
 // Запустити асистента (задачі працюють далі самі). У client заповнено все, крім on_event,

@@ -4,7 +4,7 @@ idf_component_register(
     PRIV_REQUIRES esp_psram spi_flash display freertos live conversation audio mbedtls wakeword net live_client esp_timer esp_hw_support timers
     # Системна інструкція живе в одному місці: її ж перевіряють скрипти в tools/llm-eval.
     EMBED_TXTFILES "${PROJECT_DIR}/../tools/llm-eval/system_prompt.md"
-    # Заготовлені фрази (tools/phrases/generate.py). timer_fallback знадобиться разом із таймерами.
+    # Заготовлені фрази (tools/phrases/generate.py).
     EMBED_FILES
         "${PROJECT_DIR}/assets/phrases/listen_1.pcm"
         "${PROJECT_DIR}/assets/phrases/listen_2.pcm"
@@ -15,4 +15,5 @@ idf_component_register(
         "${PROJECT_DIR}/assets/phrases/not_heard.pcm"
         "${PROJECT_DIR}/assets/phrases/no_connection.pcm"
         "${PROJECT_DIR}/assets/phrases/quota.pcm"
+        "${PROJECT_DIR}/assets/phrases/timer_fallback.pcm"
 )

@@ -11,6 +11,7 @@
 // - mic: звук мікрофона на сервер, а поки з'єднання відкривається — у PSRAM наперед.
 #include "app.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -64,6 +65,42 @@ static QueueHandle_t cmds;
 // ---------------------------------------------------------------- таймери
 
 #define ANNOUNCEMENT_MAX_MS 8000
+// Сигнал Дзвінка: три біпи 880 Гц по 150 мс з паузою 100 мс (spec.md).
+#define SIGNAL_BEEPS 3
+#define SIGNAL_BEEP_MS 150
+#define SIGNAL_GAP_MS 100
+#define SIGNAL_HZ 880
+
+static int16_t *signal_pcm;
+static size_t signal_len;          // у байтах
+static volatile bool ring_expect_done;  // Дзвінок поставив щось у програвач
+
+// Біпи з плавним початком і кінцем (5 мс), щоб динамік не клацав.
+static void make_signal(void)
+{
+    const int per_beep = AUDIO_SPK_RATE * (SIGNAL_BEEP_MS + SIGNAL_GAP_MS) / 1000;
+    const int tone = AUDIO_SPK_RATE * SIGNAL_BEEP_MS / 1000;
+    const int ramp = AUDIO_SPK_RATE * 5 / 1000;
+    int n = per_beep * SIGNAL_BEEPS;
+    signal_pcm = heap_caps_calloc(n, sizeof(int16_t), MALLOC_CAP_SPIRAM);
+    if (!signal_pcm) {
+        return;
+    }
+    for (int b = 0; b < SIGNAL_BEEPS; b++) {
+        for (int i = 0; i < tone; i++) {
+            float env = i < ramp ? (float)i / ramp : i > tone - ramp ? (float)(tone - i) / ramp : 1.0f;
+            signal_pcm[b * per_beep + i] =
+                (int16_t)(20000.0f * env * sinf(2.0f * (float)M_PI * SIGNAL_HZ * i / AUDIO_SPK_RATE));
+        }
+    }
+    signal_len = (size_t)n * sizeof(int16_t);
+}
+
+static void ring_play(const void *pcm, size_t len)
+{
+    audio_play(pcm, len, portMAX_DELAY);
+    ring_expect_done = true;
+}
 
 // Ядро таймерів і озвучені Оголошення — під timers_lock.
 static timers_t tmr;
@@ -108,18 +145,33 @@ static void on_timers_action(void *ctx, const timers_action_t *a)
     case TIMERS_ACT_DISCARD:
         free_announcement(a->id);
         break;
-    // Дзвінок на динаміку — задача 04; поки лише журнал.
     case TIMERS_ACT_SHOW_RING:
+        // Мітку великим текстом покаже екран у задачі 05; поки — емоція.
         ESP_LOGI(TAG, "Дзвінок таймера «%s»", a->text);
+        display_show_emotion(UI_EMOTION_SURPRISED);
         break;
     case TIMERS_ACT_PLAY_SIGNAL:
-        ESP_LOGI(TAG, "Дзвінок: сигнал");
+        if (signal_pcm) {
+            ring_play(signal_pcm, signal_len);
+        } else {
+            ring_expect_done = true;  // без сигналу — одразу далі
+        }
         break;
-    case TIMERS_ACT_PLAY_ANNOUNCEMENT:
-        ESP_LOGI(TAG, "Дзвінок: Оголошення таймера %d", a->id);
+    case TIMERS_ACT_PLAY_ANNOUNCEMENT: {
+        bool found = false;
+        for (size_t i = 0; i < sizeof announcements / sizeof announcements[0]; i++) {
+            if (announcements[i].id == a->id) {
+                ring_play(announcements[i].pcm, announcements[i].len);
+                found = true;
+            }
+        }
+        if (!found) {
+            ring_play(ph->timer_fallback.pcm, ph->timer_fallback.len);
+        }
         break;
+    }
     case TIMERS_ACT_PLAY_FALLBACK:
-        ESP_LOGI(TAG, "Дзвінок: «Пора, роби!»");
+        ring_play(ph->timer_fallback.pcm, ph->timer_fallback.len);
         break;
     }
 }
@@ -191,6 +243,11 @@ static void on_action(void *ctx, const conv_action_t *a)
         break;
     case CONV_ACT_WAKE_WORD:
         wakeword_set_enabled(a->on);
+        // Слово активації вимикається на все Звернення й вмикається в спокої — те саме
+        // «зайнято / вільно» потрібне Дзвінкам. Порядок м'ютексів: conv_lock → timers_lock.
+        xSemaphoreTake(timers_lock, portMAX_DELAY);
+        timers_handle(&tmr, a->on ? TIMERS_EV_IDLE : TIMERS_EV_BUSY, now_ms());
+        xSemaphoreGive(timers_lock);
         break;
     case CONV_ACT_PLAY_PHRASE: {
         const pcm_clip_t *clip = phrase_clip(a->phrase);
@@ -243,6 +300,10 @@ static void handle_simple(conv_event_type_t type)
 static void on_wake(void *ctx)
 {
     wake_at = esp_timer_get_time();
+    // Будь-яке Звернення зупиняє поточний Дзвінок таймера.
+    xSemaphoreTake(timers_lock, portMAX_DELAY);
+    timers_handle(&tmr, TIMERS_EV_UTTERANCE, now_ms());
+    xSemaphoreGive(timers_lock);
     handle_simple(CONV_EV_WAKE_WORD);
 }
 
@@ -396,6 +457,10 @@ static void worker_task(void *arg)
         conv_tick(&conv, now_ms());
         xSemaphoreGive(conv_lock);
         xSemaphoreTake(timers_lock, portMAX_DELAY);
+        if (ring_expect_done && !audio_is_playing()) {
+            ring_expect_done = false;
+            timers_handle(&tmr, TIMERS_EV_PLAYBACK_DONE, now_ms());
+        }
         timers_tick(&tmr, now_ms());
         xSemaphoreGive(timers_lock);
     }
@@ -450,6 +515,7 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     cmds = xQueueCreate(16, sizeof(cmd_t));
     synth_jobs = xQueueCreate(TIMERS_MAX, sizeof(synth_job_t));
     timers_init(&tmr, on_timers_action, NULL);
+    make_signal();
     tts_cfg = (live_tts_config_t){
         .api_key = client->api_key,
         .model = "gemini-3.8-live",
