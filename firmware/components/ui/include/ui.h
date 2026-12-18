@@ -40,6 +40,16 @@ void ui_show_emotion(ui_emotion_t emotion);
 
 void ui_show_phase(ui_phase_t phase);
 
+// Відлік найближчого Таймера внизу екрана спокою, напр. «чай 04:59». NULL або "" — сховати.
+// Видно лише на обличчі, не поверх Стану.
+void ui_set_countdown(const char *text);
+
+// Дзвінок таймера: здивоване обличчя й велика мітка. Тримається до наступного ui_show_*.
+void ui_show_ring(const char *timer_label);
+
+// Короткий текст угорі екрана на ~10 с поверх будь-чого (функція show_text).
+void ui_show_text(const char *text);
+
 #ifdef __cplusplus
 }
 #endif

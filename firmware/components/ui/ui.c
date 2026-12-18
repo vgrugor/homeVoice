@@ -22,6 +22,9 @@
 #define MOUTH_CY 86         // центр рота по вертикалі
 #define EYE_CY (EYE_Y + EYE_H / 2)
 #define LABEL_FONT_PX 16
+#define RING_FONT_PX 24     // мітка Таймера під час Дзвінка
+#define NOTE_MS 10000       // скільки тримається текст show_text
+#define COLOR_TIMER  lv_color_hex(0xFBBF24)
 
 static lv_obj_t *frame;       // рамка, що пульсує, поки пристрій слухає
 static lv_obj_t *eye_l, *eye_r;
@@ -34,6 +37,12 @@ static lv_obj_t *frown;       // сумний рот
 static lv_obj_t *tear;
 static lv_obj_t *badge;       // «?» або «z Z» у куті
 static const lv_font_t *label_font;
+static const lv_font_t *ring_font;
+static lv_obj_t *countdown;   // відлік найближчого Таймера внизу екрана спокою
+static lv_obj_t *ring_label;  // мітка Таймера, що дзвонить
+static lv_obj_t *note;        // текст show_text угорі
+static lv_timer_t *note_timer;
+static bool face_mode;        // показано обличчя (спокій або емоція), а не Стан
 
 // ---------------------------------------------------------------- будова
 
@@ -73,6 +82,10 @@ void ui_init(const void *ttf_data, size_t ttf_size)
     }
     if (label_font == NULL) {
         label_font = LV_FONT_DEFAULT;
+    }
+    ring_font = ttf_data ? lv_tiny_ttf_create_data(ttf_data, ttf_size, RING_FONT_PX) : NULL;
+    if (ring_font == NULL) {
+        ring_font = label_font;
     }
 
     lv_obj_t *scr = lv_screen_active();
@@ -118,6 +131,33 @@ void ui_init(const void *ttf_data, size_t ttf_size)
     label = lv_label_create(scr);
     lv_obj_set_style_text_font(label, label_font, 0);
     lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -6);
+
+    countdown = lv_label_create(scr);
+    lv_obj_set_style_text_font(countdown, label_font, 0);
+    lv_obj_set_style_text_color(countdown, COLOR_TIMER, 0);
+    lv_obj_set_style_text_align(countdown, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_width(countdown, SCREEN_W - 8);
+    lv_label_set_long_mode(countdown, LV_LABEL_LONG_MODE_DOTS);
+    lv_label_set_text(countdown, "");
+    lv_obj_align(countdown, LV_ALIGN_BOTTOM_MID, 0, -4);
+
+    ring_label = lv_label_create(scr);
+    lv_obj_set_style_text_font(ring_label, ring_font, 0);
+    lv_obj_set_style_text_color(ring_label, COLOR_TIMER, 0);
+    lv_obj_set_style_text_align(ring_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_width(ring_label, SCREEN_W - 8);
+    lv_label_set_long_mode(ring_label, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_align(ring_label, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_set_hidden(ring_label, true);
+
+    note = lv_label_create(scr);
+    lv_obj_set_style_text_font(note, label_font, 0);
+    lv_obj_set_style_text_color(note, COLOR_FACE, 0);
+    lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_width(note, SCREEN_W - 8);
+    lv_label_set_long_mode(note, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);  // довгий текст біжить
+    lv_obj_align(note, LV_ALIGN_TOP_MID, 0, 6);
+    lv_obj_set_hidden(note, true);
 
     ui_show_idle();
 }
@@ -199,6 +239,16 @@ static void reset(void)
     lv_obj_set_size(eye_l, EYE_W, EYE_H);
     lv_obj_set_size(eye_r, EYE_W, EYE_H);
     lv_label_set_text(label, "");
+    lv_obj_set_hidden(ring_label, true);
+    face_mode = false;
+}
+
+// Відлік видно лише на обличчі (спокій, емоція), не поверх Стану чи мітки Дзвінка.
+static void update_countdown(void)
+{
+    bool show = face_mode && lv_obj_is_hidden(ring_label) &&
+                lv_label_get_text(countdown)[0] != 0;
+    lv_obj_set_hidden(countdown, !show);
 }
 
 static void show_badge(const char *text, lv_color_t color)
@@ -240,6 +290,7 @@ void ui_show_idle(void)
 void ui_show_emotion(ui_emotion_t emotion)
 {
     reset();
+    face_mode = true;
     switch (emotion) {
     case UI_EMOTION_NEUTRAL:
     default:
@@ -293,11 +344,13 @@ void ui_show_emotion(ui_emotion_t emotion)
         show_badge("?", COLOR_THINK);
         break;
     }
+    update_countdown();
 }
 
 void ui_show_phase(ui_phase_t phase)
 {
     reset();
+    update_countdown();
     switch (phase) {
     case UI_PHASE_LISTENING:
         lv_obj_set_hidden(frame, false);
@@ -326,4 +379,39 @@ void ui_show_phase(ui_phase_t phase)
         show_label("Говорю", COLOR_SPEAK);
         break;
     }
+}
+
+// ---------------------------------------------------------------- таймери й текст
+
+void ui_set_countdown(const char *text)
+{
+    lv_label_set_text(countdown, text ? text : "");
+    update_countdown();
+}
+
+void ui_show_ring(const char *timer_label)
+{
+    ui_show_emotion(UI_EMOTION_SURPRISED);
+    lv_label_set_text(ring_label, timer_label && timer_label[0] ? timer_label : "Таймер");
+    lv_obj_set_hidden(ring_label, false);
+    update_countdown();
+}
+
+static void hide_note(lv_timer_t *t)
+{
+    (void)t;
+    lv_obj_set_hidden(note, true);
+}
+
+void ui_show_text(const char *text)
+{
+    lv_label_set_text(note, text ? text : "");
+    lv_obj_set_hidden(note, false);
+    if (!note_timer) {
+        note_timer = lv_timer_create(hide_note, NOTE_MS, NULL);
+        lv_timer_set_auto_delete(note_timer, false);  // після спрацювання лише пауза
+    }
+    lv_timer_set_repeat_count(note_timer, 1);
+    lv_timer_reset(note_timer);
+    lv_timer_resume(note_timer);
 }

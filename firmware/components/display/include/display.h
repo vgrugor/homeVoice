@@ -8,3 +8,6 @@ esp_err_t display_init(void);
 void display_show_phase(ui_phase_t phase);
 void display_show_idle(void);
 void display_show_emotion(ui_emotion_t emotion);
+void display_set_countdown(const char *text);
+void display_show_ring(const char *timer_label);
+void display_show_text(const char *text);

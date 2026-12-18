@@ -171,3 +171,24 @@ void display_show_emotion(ui_emotion_t emotion)
     ui_show_emotion(emotion);
     xSemaphoreGive(lvgl_lock);
 }
+
+void display_set_countdown(const char *text)
+{
+    xSemaphoreTake(lvgl_lock, portMAX_DELAY);
+    ui_set_countdown(text);
+    xSemaphoreGive(lvgl_lock);
+}
+
+void display_show_ring(const char *timer_label)
+{
+    xSemaphoreTake(lvgl_lock, portMAX_DELAY);
+    ui_show_ring(timer_label);
+    xSemaphoreGive(lvgl_lock);
+}
+
+void display_show_text(const char *text)
+{
+    xSemaphoreTake(lvgl_lock, portMAX_DELAY);
+    ui_show_text(text);
+    xSemaphoreGive(lvgl_lock);
+}

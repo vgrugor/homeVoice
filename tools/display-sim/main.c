@@ -115,6 +115,22 @@ static int shots(const char *dir, const void *ttf, size_t ttf_size)
     ui_show_phase(UI_PHASE_SPEAKING);
     advance(160);
     err |= save_ppm(dir, "phase-speaking");
+
+    // Таймери (другий зріз).
+    ui_show_idle();
+    ui_set_countdown("чай 04:59");
+    advance(100);
+    err |= save_ppm(dir, "timer-countdown");
+    ui_show_ring("Пельмені");
+    advance(100);
+    err |= save_ppm(dir, "timer-ring");
+    ui_set_countdown(NULL);
+    ui_show_phase(UI_PHASE_SPEAKING);
+    ui_show_text("14 + 39 = 53");
+    advance(160);
+    err |= save_ppm(dir, "show-text");
+    advance(10000);
+    err |= save_ppm(dir, "show-text-gone");
     return err;
 }
 

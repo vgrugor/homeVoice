@@ -20,6 +20,12 @@ And three phases that show what the device is doing during a request (labels are
 | :---: | :---: | :---: |
 | <img src="docs/images/screens/phase-listening.png" width="200" alt="Listening: pulsing cyan frame"> | <img src="docs/images/screens/phase-thinking.png" width="200" alt="Thinking: three blinking dots"> | <img src="docs/images/screens/phase-speaking.png" width="200" alt="Speaking: moving mouth"> |
 
+Timers and short text (the model calls `set_timer` and `show_text`): a countdown of the nearest timer while idle, the timer's label while it rings, and a short note on top for about 10 s:
+
+| timer countdown | timer ringing | `show_text` |
+| :---: | :---: | :---: |
+| <img src="docs/images/screens/timer-countdown.png" width="200" alt="Idle face with a yellow countdown: чай 04:59"> | <img src="docs/images/screens/timer-ring.png" width="200" alt="Surprised face with the label Пельмені"> | <img src="docs/images/screens/show-text.png" width="200" alt="Speaking phase with 14 + 39 = 53 on top"> |
+
 The eyes blink, the listening frame pulses, the dots blink in turn and the mouth moves. These screenshots come from the [PC simulator](#screen-simulator), which runs the same UI code as the firmware.
 
 ## How it works
@@ -160,7 +166,8 @@ cd tools/llm-eval
 | Wake word "Alexa" (ESP-SR WakeNet10) | works on the board; false-trigger check pending |
 | Wi-Fi and WebSocket to Gemini Live | works on the board in a test mode; needs a strong Wi-Fi signal |
 | Putting it together: the first working version | done: wake word → question → spoken reply, session memory between questions |
-| Timers, motion jokes, quiet hours, light sensor | next versions |
+| Timers: set, list and cancel by voice, ringing with a spoken announcement, countdown on screen | done (second slice) |
+| Motion jokes, quiet hours, light sensor | next versions |
 
 ## Privacy
 

@@ -146,9 +146,8 @@ static void on_timers_action(void *ctx, const timers_action_t *a)
         free_announcement(a->id);
         break;
     case TIMERS_ACT_SHOW_RING:
-        // Мітку великим текстом покаже екран у задачі 05; поки — емоція.
         ESP_LOGI(TAG, "Дзвінок таймера «%s»", a->text);
-        display_show_emotion(UI_EMOTION_SURPRISED);
+        display_show_ring(a->text);
         break;
     case TIMERS_ACT_PLAY_SIGNAL:
         if (signal_pcm) {
@@ -396,7 +395,29 @@ static char *timer_function(const char *name, const cJSON *args)
     return out;
 }
 
-// show_text — задача 05; поки «ще не вмію».
+// Відлік найближчого Таймера внизу екрана спокою: «чай 04:59» або «чай 1:04:59».
+static void update_countdown(void)
+{
+    static char shown[64];
+    char text[64] = "";
+    timers_info_t info[TIMERS_MAX];
+    xSemaphoreTake(timers_lock, portMAX_DELAY);
+    int n = timers_list(&tmr, now_ms(), info, TIMERS_MAX);
+    if (n > 0) {
+        int s = info[0].remaining_seconds;
+        if (s >= 3600) {
+            snprintf(text, sizeof text, "%s %d:%02d:%02d", info[0].label, s / 3600, s / 60 % 60, s % 60);
+        } else {
+            snprintf(text, sizeof text, "%s %02d:%02d", info[0].label, s / 60, s % 60);
+        }
+    }
+    xSemaphoreGive(timers_lock);
+    if (strcmp(text, shown) != 0) {
+        strlcpy(shown, text, sizeof shown);
+        display_set_countdown(text);
+    }
+}
+
 static void run_tool(const cmd_t *call)
 {
     ESP_LOGI(TAG, "Функція %s(%s)", call->name, call->args);
@@ -413,6 +434,15 @@ static void run_tool(const cmd_t *call)
         live_client_send_tool_response(call->id, call->name, res, call->silent);
         cJSON_free(res);
         return;
+    }
+    if (strcmp(call->name, "show_text") == 0) {
+        cJSON *args = cJSON_Parse(call->args);
+        const char *text = cJSON_GetStringValue(cJSON_GetObjectItem(args, "text"));
+        if (text) {
+            display_show_text(text);
+            result = "{\"result\":\"ok\"}";
+        }
+        cJSON_Delete(args);
     }
     if (strcmp(call->name, "show_emotion") == 0) {
         for (int i = 0; i < UI_EMOTION_COUNT; i++) {
@@ -463,6 +493,7 @@ static void worker_task(void *arg)
         }
         timers_tick(&tmr, now_ms());
         xSemaphoreGive(timers_lock);
+        update_countdown();
     }
 }
 
