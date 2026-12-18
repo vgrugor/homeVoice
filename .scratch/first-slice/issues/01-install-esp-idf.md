@@ -1,6 +1,6 @@
 # Встановити ESP-IDF і прошити плату тестовою прошивкою
 
-Status: ready-for-human
+Status: resolved
 
 Потрібні ваш комп'ютер і плата ESP32-S3-DevKitC-1 N16R8, тому задача ручна.
 
@@ -19,3 +19,5 @@ Status: ready-for-human
 ## Comments
 
 **2026-12-14:** ESP-IDF v6.1.1 встановлено через EIM 0.23.4. Активація: `source ~/.espressif/tools/activate_idf_v6.1.1.sh`. `hello_world` для `esp32s3` збирається (`~/esp/hello_world`). Лишилося прошити плату, коли вона приїде, і записати назву порту.
+
+**2026-12-16:** Плата приїхала. Порт: `/dev/cu.usbmodem5CF91743071` (роз'єм COM, міст «USB Single Serial»). Замість `hello_world` одразу прошито каркас з задачі 02 — він перевіряє те саме. Чип ESP32-S3 (QFN56) rev v0.2, у журналі запуску: `SPI Flash Size : 16MB`, `Found 8MB PSRAM device`, `SPI SRAM memory test OK`.

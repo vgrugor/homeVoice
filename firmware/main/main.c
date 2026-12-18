@@ -1,5 +1,6 @@
-// HomeVoice: каркас прошивки. Поки що лише перевіряє залізо й вбудовані дані.
+// HomeVoice: каркас прошивки. Поки що перевіряє залізо: пам'ять, екран, динамік і мікрофон.
 #include <inttypes.h>
+#include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,7 +13,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
+#include "audio.h"
 #include "display.h"
+#include "mbedtls/base64.h"
 #include "live_core.h"
 
 #if __has_include("secrets.h")
@@ -31,6 +34,12 @@ extern const char system_prompt_end[] asm("_binary_system_prompt_md_end");
 // Вбудовано з components/live/function_declarations.json.
 extern const char function_declarations_start[] asm("_binary_function_declarations_json_start");
 
+// Вбудовано з assets/phrases/listen_1.pcm (24 кГц, моно, 16 біт).
+extern const uint8_t listen_pcm_start[] asm("_binary_listen_1_pcm_start");
+extern const uint8_t listen_pcm_end[] asm("_binary_listen_1_pcm_end");
+
+#define TEST_RECORD_CHUNKS 30  // 3 с
+
 // Довжина префікса не більше max байтів, що не розрізає символ UTF-8 навпіл.
 static size_t utf8_prefix_len(const char *s, size_t max)
 {
@@ -42,6 +51,106 @@ static size_t utf8_prefix_len(const char *s, size_t max)
         n--;
     }
     return n;
+}
+
+// Тон 440 Гц на 24 кГц, 1 с, половина повної шкали (до обмеження гучності).
+static void play_tone(void)
+{
+    int16_t buf[480];
+    for (int frame = 0; frame < AUDIO_SPK_RATE / 480; frame++) {
+        for (int i = 0; i < 480; i++) {
+            int n = frame * 480 + i;
+            buf[i] = (int16_t)(16384.0f * sinf(2.0f * (float)M_PI * 440.0f * n / AUDIO_SPK_RATE));
+        }
+        audio_play(buf, sizeof(buf), portMAX_DELAY);
+    }
+}
+
+// Запис 16 кГц → динамік 24 кГц: лінійна інтерполяція 2:3.
+static void play_recording(const int16_t *rec, size_t n)
+{
+    int16_t out[480];
+    size_t k = 0;
+    for (size_t j = 0; (j * 2) / 3 + 1 < n; j++) {
+        size_t i = (j * 2) / 3;
+        int frac = (int)((j * 2) % 3);  // 0, 1 або 2 третини між rec[i] і rec[i+1]
+        out[k++] = (int16_t)((rec[i] * (3 - frac) + rec[i + 1] * frac) / 3);
+        if (k == 480) {
+            audio_play(out, sizeof(out), portMAX_DELAY);
+            k = 0;
+        }
+    }
+    audio_play(out, k * sizeof(out[0]), portMAX_DELAY);
+}
+
+// Запис у журнал base64-рядками між мітками, щоб tools/audio/pull_recording.py зберіг його у WAV.
+static void dump_recording(const int16_t *rec, size_t n)
+{
+    printf("\nAUDIO_DUMP_BEGIN rate=%d samples=%u\n", AUDIO_MIC_RATE, (unsigned)n);
+    const uint8_t *bytes = (const uint8_t *)rec;
+    size_t total = n * sizeof(rec[0]);
+    for (size_t off = 0; off < total; off += 570) {  // 570 байтів → рядок 760 символів
+        unsigned char line[800];
+        size_t len = 0;
+        size_t part = total - off < 570 ? total - off : 570;
+        mbedtls_base64_encode(line, sizeof(line), &len, bytes + off, part);
+        printf("%.*s\n", (int)len, line);
+    }
+    printf("AUDIO_DUMP_END\n");
+    fflush(stdout);
+}
+
+// Перевірка звуку (задача 03): тон, Заготовлена фраза, запис 3 с і його повтор.
+static void audio_self_test(void)
+{
+    ESP_LOGI(TAG, "Тест звуку: гучність %d %%", audio_get_volume());
+
+    display_show_phase(UI_PHASE_SPEAKING);
+    ESP_LOGI(TAG, "1/4 Тон 440 Гц, 1 с");
+    play_tone();
+    audio_play_wait(pdMS_TO_TICKS(3000));
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    ESP_LOGI(TAG, "2/4 Заготовлена фраза «Слухаю»");
+    audio_play(listen_pcm_start, (size_t)(listen_pcm_end - listen_pcm_start), portMAX_DELAY);
+    audio_play_wait(pdMS_TO_TICKS(5000));
+
+    size_t n = TEST_RECORD_CHUNKS * AUDIO_MIC_CHUNK;
+    int16_t *rec = heap_caps_malloc(n * sizeof(int16_t), MALLOC_CAP_SPIRAM);
+    if (!rec) {
+        ESP_LOGE(TAG, "Немає пам'яті під запис");
+        return;
+    }
+    display_show_phase(UI_PHASE_LISTENING);
+    ESP_LOGI(TAG, "3/4 Запис 3 с — говори!");
+    audio_mic_flush();
+    for (int c = 0; c < TEST_RECORD_CHUNKS; c++) {
+        if (!audio_mic_read(rec + c * AUDIO_MIC_CHUNK, pdMS_TO_TICKS(1000))) {
+            ESP_LOGE(TAG, "Мікрофон мовчить: шматок %d не прийшов", c);
+            free(rec);
+            return;
+        }
+    }
+    int peak = 0;
+    double sum = 0;
+    size_t clipped = 0;
+    for (size_t i = 0; i < n; i++) {
+        int v = abs(rec[i]);
+        peak = v > peak ? v : peak;
+        sum += (double)rec[i] * rec[i];
+        clipped += v >= 32767;
+    }
+    ESP_LOGI(TAG, "Запис: пік %d (%.0f%% шкали), RMS %.0f, перевантажених відліків %u",
+             peak, peak * 100.0 / 32767, sqrt(sum / n), (unsigned)clipped);
+
+    display_show_phase(UI_PHASE_SPEAKING);
+    ESP_LOGI(TAG, "4/4 Повтор запису");
+    play_recording(rec, n);
+    audio_play_wait(pdMS_TO_TICKS(5000));
+
+    dump_recording(rec, n);
+    free(rec);
+    ESP_LOGI(TAG, "Тест звуку завершено. Щоб повторити, натисни RESET на платі.");
 }
 
 void app_main(void)
@@ -80,13 +189,17 @@ void app_main(void)
         return;
     }
 
-    // Тестовий режим екрана (задача 07): спокій і три Стани по черзі, щосекунди.
-    for (int step = 0;; step = (step + 1) % 4) {
-        if (step == 0) {
-            display_show_idle();
-        } else {
-            display_show_phase((ui_phase_t)(step - 1));
-        }
-        vTaskDelay(pdMS_TO_TICKS(1000));
+    display_show_idle();
+    if (audio_init() != ESP_OK) {
+        ESP_LOGE(TAG, "Звук не запустився");
+        return;
     }
+    audio_self_test();
+
+    // Перевірка екрана (задача 07): усі емоції по черзі, потім спокій.
+    for (int e = 0; e < UI_EMOTION_COUNT; e++) {
+        display_show_emotion((ui_emotion_t)e);
+        vTaskDelay(pdMS_TO_TICKS(1500));
+    }
+    display_show_idle();
 }
