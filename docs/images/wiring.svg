@@ -29,14 +29,14 @@
 
   <!-- Microphone -->
   <rect x="40" y="72" width="210" height="146" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
-  <text x="50" y="94" font-weight="bold" fill="#111827">Microphone ICS-43434</text>
+  <text x="50" y="94" font-weight="bold" fill="#111827">Microphone INMP441</text>
   <g fill="#111827">
-    <text x="240" y="124" text-anchor="end">BCLK</text>
-    <text x="240" y="144" text-anchor="end">LRCL</text>
-    <text x="240" y="164" text-anchor="end">DOUT</text>
+    <text x="240" y="124" text-anchor="end">SCK</text>
+    <text x="240" y="144" text-anchor="end">WS</text>
+    <text x="240" y="164" text-anchor="end">SD</text>
   </g>
   <text x="50" y="190" fill="#4b5563">VDD → 3V3 · GND → GND</text>
-  <text x="50" y="208" fill="#4b5563">SEL → GND (left channel)</text>
+  <text x="50" y="208" fill="#4b5563">L/R → GND (left channel)</text>
   <g stroke="#2563eb" stroke-width="2">
     <line x1="250" y1="120" x2="350" y2="120"/>
     <line x1="250" y1="140" x2="350" y2="140"/>

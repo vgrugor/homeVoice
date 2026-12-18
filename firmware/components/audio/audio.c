@@ -13,14 +13,14 @@
 static const char *TAG = "audio";
 
 // Піни за схемою з README.
-#define MIC_BCLK 4
+#define MIC_BCLK 4  // SCK мікрофона
 #define MIC_WS 5
-#define MIC_DIN 6
+#define MIC_DIN 6   // SD мікрофона
 #define SPK_BCLK 15
 #define SPK_WS 16
 #define SPK_DOUT 7
 
-// ICS-43434 видає 24 біти, вирівняні вліво в 32-бітному слоті. Зсув на 14 замість 16
+// INMP441 видає 24 біти, вирівняні вліво в 32-бітному слоті. Зсув на 14 замість 16
 // дає підсилення ×4: розмова на відстані ~1 м тоді займає помітну частину 16-бітного діапазону.
 #define MIC_SHIFT 14
 #define MIC_QUEUE_CHUNKS 10                 // 1 с запасу
@@ -50,7 +50,7 @@ static void mic_task(void *arg)
 {
     static int32_t raw[AUDIO_MIC_CHUNK];
     static int16_t pcm[AUDIO_MIC_CHUNK];
-    // Фільтр, що прибирає постійну складову (у ICS-43434 вона невелика, але є).
+    // Фільтр, що прибирає постійну складову (у INMP441 вона невелика, але є).
     float prev_in = 0, prev_out = 0;
     for (;;) {
         size_t got = 0;
@@ -111,7 +111,7 @@ static esp_err_t init_mic(void)
             .din = MIC_DIN,
         },
     };
-    cfg.slot_cfg.slot_mask = I2S_STD_SLOT_LEFT;  // SEL на GND — лівий канал
+    cfg.slot_cfg.slot_mask = I2S_STD_SLOT_LEFT;  // L/R на GND — лівий канал
     ESP_RETURN_ON_ERROR(i2s_channel_init_std_mode(mic_chan, &cfg), TAG, "режим мікрофона");
     return i2s_channel_enable(mic_chan);
 }

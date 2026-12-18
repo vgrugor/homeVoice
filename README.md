@@ -26,7 +26,7 @@ The eyes blink, the listening frame pulses, the dots blink in turn and the mouth
 
 ```mermaid
 flowchart LR
-    mic[ICS-43434 microphone] -->|16 kHz PCM| esp
+    mic[INMP441 microphone] -->|16 kHz PCM| esp
     pir[PIR motion sensor] --> esp
     ldr[Light sensor] --> esp
     subgraph esp[ESP32-S3]
@@ -55,7 +55,7 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | Part | Purpose |
 | --- | --- |
 | ESP32-S3-DevKitC-1 **N16R8** (16 MB flash, 8 MB PSRAM) | everything, wake word |
-| ICS-43434 I2S microphone | voice input |
+| INMP441 I2S microphone | voice input |
 | MAX98357A I2S amplifier | audio output |
 | Speaker, 8 Ω 0.5 W (volume is capped in firmware; a 2–3 W speaker would play louder) | voice |
 | 1.8" ST7735S SPI display, 128×160 | face, phases, short text |
@@ -69,8 +69,8 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 
 | Module | Module pin | ESP32-S3 |
 | --- | --- | --- |
-| Microphone ICS-43434 | BCLK / LRCL / DOUT | GPIO4 / GPIO5 / GPIO6 |
-| | SEL | GND (left channel) |
+| Microphone INMP441 | SCK / WS / SD | GPIO4 / GPIO5 / GPIO6 |
+| | L/R | GND (left channel) |
 | | VDD / GND | 3V3 / GND |
 | Amplifier MAX98357A | BCLK / LRC / DIN | GPIO15 / GPIO16 / GPIO7 |
 | | VIN / GND | 5V / GND |
