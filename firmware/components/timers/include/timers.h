@@ -148,6 +148,10 @@ bool timers_announcement_done(timers_t *t, int id, bool ok);
 void timers_handle(timers_t *t, timers_event_t e, uint32_t now);
 void timers_tick(timers_t *t, uint32_t now);
 
+// Скопіювати мітку чи Оголошення в буфер size байтів, як strlcpy, але обрізати лише між символами
+// UTF-8: неповну літеру в кінці (обрізану тут чи вже збережену такою) відкинути. src NULL — "".
+void timers_copy_text(char *dst, const char *src, size_t size);
+
 #ifdef __cplusplus
 }
 #endif

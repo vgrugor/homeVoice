@@ -569,6 +569,56 @@ static void queue_never_overflows(void)
     EXPECT_INT(timers_list(&t, now, info, TIMERS_CAPACITY), TIMERS_MAX - 1);
 }
 
+// ---------------------------------------------------------------- обрізання тексту
+
+#define EXPECT_STR(got, want)                                                     \
+    do {                                                                          \
+        checks++;                                                                 \
+        if (strcmp((got), (want)) != 0) {                                         \
+            failures++;                                                           \
+            printf("  НЕ ПРОЙШЛО %s:%d\n    чекали: «%s»\n    маємо:  «%s»\n",      \
+                   __FILE__, __LINE__, (want), (got));                            \
+        }                                                                         \
+    } while (0)
+
+// Довгий текст обрізається на межі символу UTF-8, а не посеред двобайтової літери.
+static void copy_text_keeps_whole_characters(void)
+{
+    char buf[8];
+    timers_copy_text(buf, "абвгд", sizeof buf);      // 10 байтів; влізло б 7 — це 3,5 літери
+    EXPECT_STR(buf, "абв");
+    timers_copy_text(buf, "чай", sizeof buf);        // 6 байтів — цілком
+    EXPECT_STR(buf, "чай");
+    timers_copy_text(buf, "abcdefghij", sizeof buf); // ASCII — до краю
+    EXPECT_STR(buf, "abcdefg");
+    timers_copy_text(buf, "ab€€", sizeof buf);       // € — 3 байти: «ab€» = 5, другий не влазить
+    EXPECT_STR(buf, "ab€");
+    timers_copy_text(buf, "ab\xd0", sizeof buf);     // уже обрізаний запис із NVS
+    EXPECT_STR(buf, "ab");
+    timers_copy_text(buf, NULL, sizeof buf);
+    EXPECT_STR(buf, "");
+}
+
+static void long_label_cut_on_character(void)
+{
+    start();
+    // 36 байтів, а мітка вміщає 31: 31-й байт — перша половина «ь», її відкидаємо.
+    int id = set_alarm(HOUR_MS, "будильник на восьму", "");
+    timers_info_t info[1];
+    timers_list(&t, now, info, 1);
+    EXPECT_INT(id, 1);
+    EXPECT_STR(info[0].label, "будильник на вос");
+}
+
+static void restored_broken_label_repaired(void)
+{
+    start();
+    EXPECT_INT(restore(3, HOUR_MS, "будильник на 8 ве\xd0", ""), TIMERS_OK);
+    timers_info_t info[1];
+    timers_list(&t, now, info, 1);
+    EXPECT_STR(info[0].label, "будильник на 8 ве");
+}
+
 int main(void)
 {
     set_list_cancel();
@@ -595,6 +645,9 @@ int main(void)
     restore_respects_limit();
     reserved_ids_not_given_out();
     queue_never_overflows();
+    copy_text_keeps_whole_characters();
+    long_label_cut_on_character();
+    restored_broken_label_repaired();
     printf("\n%d перевірок, %d не пройшло\n", checks, failures);
     return failures ? 1 : 0;
 }
