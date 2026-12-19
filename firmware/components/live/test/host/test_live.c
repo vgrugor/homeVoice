@@ -48,6 +48,8 @@ typedef struct {
     char name[32];
     char args[256];
     bool silent;
+    bool respond;
+    bool last;
     size_t audio_len;
 } recorded_t;
 
@@ -70,6 +72,8 @@ static void record(void *ctx, const live_event_t *e)
         snprintf(x->name, sizeof x->name, "%s", e->tool_call.name);
         snprintf(x->args, sizeof x->args, "%s", e->tool_call.args_json);
         x->silent = e->tool_call.silent;
+        x->respond = e->tool_call.respond;
+        x->last = e->tool_call.last;
     } else if (e->type == LIVE_EV_AUDIO) {
         x->audio_len = e->audio.len;
     }
@@ -147,6 +151,22 @@ static void test_tool_response(void)
     cJSON_Delete(want);
     free(s);
     CHECK(live_build_tool_response("call_1", "show_text", "не json", false) == NULL, "поганий result_json");
+
+    // Кілька відповідей одним повідомленням, у порядку викликів.
+    live_tool_result_t two[] = {
+        {"c1", "show_text", "{\"result\":\"ok\"}", true},
+        {"c2", "show_emotion", "{\"result\":\"ok\",\"scheduling\":\"WHEN_IDLE\"}", true},
+    };
+    char *g = live_build_tool_responses(two, 2);
+    const char *want_g = "{\"toolResponse\":{\"functionResponses\":["
+                         "{\"id\":\"c1\",\"name\":\"show_text\",\"response\":{\"result\":\"ok\",\"scheduling\":\"SILENT\"}},"
+                         "{\"id\":\"c2\",\"name\":\"show_emotion\",\"response\":{\"result\":\"ok\",\"scheduling\":\"SILENT\"}}]}}";
+    CHECK(g && strcmp(g, want_g) == 0, "дві відповіді разом: %s", g ? g : "NULL");
+    free(g);
+    CHECK(live_build_tool_responses(two, 0) == NULL, "порожня група");
+    CHECK(live_build_tool_responses(NULL, 1) == NULL, "NULL");
+    live_tool_result_t bad[] = {{"c1", "show_text", "{}", true}, {"c2", "set_timer", "[1]", false}};
+    CHECK(live_build_tool_responses(bad, 2) == NULL, "другий result_json не об'єкт");
 
     // Неблокувальна функція: scheduling SILENT поруч із результатом.
     s = live_build_tool_response("call_2", "show_emotion", "{\"result\":\"ok\"}", true);
@@ -270,6 +290,38 @@ static void test_synthetic(void)
     CHECK(r.n == 1 && !r.ev[0].silent, "list_timers не silent");
     feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]},\"turnComplete\":true}}");
 
+    // Кілька викликів в одному toolCall. Змішана група (блокувальний + неблокувальний): відповідати
+    // лише на блокувальний — відповідь на неблокувальний поруч запускала ще один хід, і модель
+    // повторювала всю Відповідь (перевірено 19.12.2026, 3 з 3). Лише неблокувальні: відповідати на
+    // всі, інакше модель мовчить. Останній виклик групи позначено last.
+    r.n = 0;
+    feed(&c, "{\"toolCall\":{\"functionCalls\":[{\"name\":\"show_emotion\",\"args\":{\"name\":\"happy\"},\"id\":\"g1\"},"
+             "{\"name\":\"set_timer\",\"args\":{\"seconds\":15},\"id\":\"g2\"}]}}");
+    CHECK(r.n == 2 && r.ev[0].silent && !r.ev[0].respond && !r.ev[0].last, "змішана: show_emotion без відповіді");
+    CHECK(r.n == 2 && !r.ev[1].silent && r.ev[1].respond && r.ev[1].last, "змішана: set_timer з відповіддю, останній");
+    feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]},\"turnComplete\":true}}");
+
+    r.n = 0;
+    feed(&c, "{\"toolCall\":{\"functionCalls\":[{\"name\":\"set_timer\",\"args\":{\"seconds\":15},\"id\":\"g3\"},"
+             "{\"name\":\"show_emotion\",\"args\":{\"name\":\"happy\"},\"id\":\"g4\"}]}}");
+    CHECK(r.n == 2 && r.ev[0].respond && !r.ev[0].last, "блокувальний першим: з відповіддю, не останній");
+    CHECK(r.n == 2 && !r.ev[1].respond && r.ev[1].last, "неблокувальний останнім: без відповіді, але last");
+    feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]},\"turnComplete\":true}}");
+
+    r.n = 0;
+    feed(&c, "{\"toolCall\":{\"functionCalls\":[{\"name\":\"show_text\",\"args\":{\"text\":\"42\"},\"id\":\"g5\"},"
+             "{\"name\":\"show_emotion\",\"args\":{\"name\":\"surprised\"},\"id\":\"g6\"}]}}");
+    CHECK(r.n == 2 && r.ev[0].respond && r.ev[1].respond && r.ev[0].silent && r.ev[1].silent,
+          "лише неблокувальні: відповідь на всі, silent");
+    CHECK(r.n == 2 && !r.ev[0].last && r.ev[1].last, "лише неблокувальні: last на другому");
+    feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]},\"turnComplete\":true}}");
+
+    // Виклик без id пропускається, тож last — на останньому справжньому.
+    r.n = 0;
+    feed(&c, "{\"toolCall\":{\"functionCalls\":[{\"name\":\"list_timers\",\"id\":\"g7\"},{\"name\":\"show_text\"}]}}");
+    CHECK(r.n == 1 && r.ev[0].respond && r.ev[0].last, "без id: last на list_timers");
+    feed(&c, "{\"serverContent\":{\"modelTurn\":{\"parts\":[{\"inlineData\":{\"data\":\"AQID\"}}]},\"turnComplete\":true}}");
+
     // Мовлення людини.
     r.n = 0;
     feed(&c, "{\"voiceActivity\":{\"type\":\"ACTIVITY_START\"}}");
@@ -299,6 +351,7 @@ static void test_fixture(const char *path, const char *declarations)
     live_core_t c;
     live_core_init(&c, declarations, record, &r);
     int audio_parts = 0, calls_in_fixture = 0, responses_ok = 0, responses = 0;
+    int group_start = 0;   // перша подія після останньої відповіді на виклики
 
     for (char *line = strtok(text, "\n"); line; line = strtok(NULL, "\n")) {
         cJSON *rec = cJSON_Parse(line);
@@ -316,32 +369,40 @@ static void test_fixture(const char *path, const char *declarations)
             cJSON_Delete(ours);
             free(built);
         } else if (strcmp(dir, "client") == 0 && cJSON_GetObjectItem(msg, "toolResponse")) {
+            // Плата відповідає одним повідомленням на виклики, позначені respond, з групи викликів,
+            // що прийшли після попередньої відповіді. Зібране нами має збігатися з тим, що прийняв сервер.
             cJSON *fr = cJSON_GetObjectItem(cJSON_GetObjectItem(msg, "toolResponse"), "functionResponses");
-            cJSON *one;
-            cJSON_ArrayForEach(one, fr) {
-                responses++;
-                const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(one, "id"));
-                const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(one, "name"));
-                bool asked = false, silent = false;
-                for (int i = 0; i < r.n; i++) {
-                    if (r.ev[i].type == LIVE_EV_TOOL_CALL && strcmp(r.ev[i].id, id) == 0 &&
-                        strcmp(r.ev[i].name, name) == 0) {
-                        asked = true;
-                        silent = r.ev[i].silent;
+            responses++;
+            live_tool_result_t items[8];
+            char *results[8] = {0};
+            int n = 0;
+            bool all_found = true;
+            for (int i = group_start; i < r.n && n < 8; i++) {
+                if (r.ev[i].type != LIVE_EV_TOOL_CALL || !r.ev[i].respond) {
+                    continue;
+                }
+                cJSON *one = NULL, *it;
+                cJSON_ArrayForEach(it, fr) {
+                    if (strcmp(cJSON_GetStringValue(cJSON_GetObjectItem(it, "id")), r.ev[i].id) == 0) {
+                        one = it;
                     }
                 }
-                char *result = cJSON_PrintUnformatted(cJSON_GetObjectItem(one, "response"));
-                char *built = live_build_tool_response(id, name, result, silent);
-                cJSON *ours = cJSON_Parse(built);
-                cJSON *wrapped = cJSON_CreateObject();
-                cJSON *arr = cJSON_AddArrayToObject(cJSON_AddObjectToObject(wrapped, "toolResponse"), "functionResponses");
-                cJSON_AddItemToArray(arr, cJSON_Duplicate(one, true));
-                responses_ok += asked && ours && cJSON_Compare(ours, wrapped, true);
-                cJSON_Delete(wrapped);
-                cJSON_Delete(ours);
-                free(built);
-                free(result);
+                all_found &= one != NULL;
+                results[n] = one ? cJSON_PrintUnformatted(cJSON_GetObjectItem(one, "response")) : NULL;
+                items[n] = (live_tool_result_t){r.ev[i].id, r.ev[i].name, results[n] ? results[n] : "{}", r.ev[i].silent};
+                n++;
             }
+            char *built = all_found ? live_build_tool_responses(items, (size_t)n) : NULL;
+            cJSON *ours = built ? cJSON_Parse(built) : NULL;
+            bool same = ours && cJSON_Compare(ours, msg, true);
+            CHECK(same, "відповідь на виклики відрізняється:\n    наш:   %s", built ? built : "NULL");
+            responses_ok += same;
+            cJSON_Delete(ours);
+            free(built);
+            for (int i = 0; i < n; i++) {
+                free(results[i]);
+            }
+            group_start = r.n;
         } else if (strcmp(dir, "server") == 0) {
             cJSON *parts = cJSON_GetObjectItem(cJSON_GetObjectItem(cJSON_GetObjectItem(msg, "serverContent"),
                                                                    "modelTurn"), "parts");

@@ -154,27 +154,39 @@ size_t live_build_audio(char *out, size_t out_size, const uint8_t *pcm, size_t p
     return n + sizeof AUDIO_TAIL - 1;
 }
 
-char *live_build_tool_response(const char *id, const char *name, const char *result_json, bool silent)
+char *live_build_tool_responses(const live_tool_result_t *results, size_t n)
 {
-    cJSON *result = cJSON_Parse(result_json);
-    if (!cJSON_IsObject(result)) {
-        cJSON_Delete(result);
+    if (!results || n == 0) {
         return NULL;
-    }
-    if (silent) {
-        cJSON_DeleteItemFromObject(result, "scheduling");
-        cJSON_AddStringToObject(result, "scheduling", "SILENT");
     }
     cJSON *root = cJSON_CreateObject();
     cJSON *list = cJSON_AddArrayToObject(cJSON_AddObjectToObject(root, "toolResponse"), "functionResponses");
-    cJSON *one = cJSON_CreateObject();
-    cJSON_AddStringToObject(one, "id", id);
-    cJSON_AddStringToObject(one, "name", name);
-    cJSON_AddItemToObject(one, "response", result);
-    cJSON_AddItemToArray(list, one);
+    for (size_t i = 0; i < n; i++) {
+        cJSON *result = cJSON_Parse(results[i].result_json);
+        if (!cJSON_IsObject(result)) {
+            cJSON_Delete(result);
+            cJSON_Delete(root);
+            return NULL;
+        }
+        if (results[i].silent) {
+            cJSON_DeleteItemFromObject(result, "scheduling");
+            cJSON_AddStringToObject(result, "scheduling", "SILENT");
+        }
+        cJSON *one = cJSON_CreateObject();
+        cJSON_AddStringToObject(one, "id", results[i].id);
+        cJSON_AddStringToObject(one, "name", results[i].name);
+        cJSON_AddItemToObject(one, "response", result);
+        cJSON_AddItemToArray(list, one);
+    }
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     return out;
+}
+
+char *live_build_tool_response(const char *id, const char *name, const char *result_json, bool silent)
+{
+    live_tool_result_t one = {id, name, result_json, silent};
+    return live_build_tool_responses(&one, 1);
 }
 
 // ---------------------------------------------------------------- повідомлення сервера
@@ -247,15 +259,31 @@ static live_err_t handle_audio_parts(live_core_t *core, const cJSON *parts)
     return LIVE_OK;
 }
 
+static bool valid_call(const cJSON *call)
+{
+    return cJSON_GetStringValue(cJSON_GetObjectItem(call, "id")) &&
+           cJSON_GetStringValue(cJSON_GetObjectItem(call, "name"));
+}
+
 static live_err_t handle_tool_call(live_core_t *core, const cJSON *tool_call)
 {
+    const cJSON *calls = cJSON_GetObjectItem(tool_call, "functionCalls");
     const cJSON *call;
-    cJSON_ArrayForEach(call, cJSON_GetObjectItem(tool_call, "functionCalls")) {
-        const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(call, "id"));
-        const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(call, "name"));
-        if (!id || !name) {
+    // Спершу вся група: чи є в ній блокувальний виклик і який виклик останній.
+    bool any_blocking = false;
+    const cJSON *last = NULL;
+    cJSON_ArrayForEach(call, calls) {
+        if (valid_call(call)) {
+            any_blocking |= !is_silent(core, cJSON_GetStringValue(cJSON_GetObjectItem(call, "name")));
+            last = call;
+        }
+    }
+    cJSON_ArrayForEach(call, calls) {
+        if (!valid_call(call)) {
             continue;
         }
+        const char *id = cJSON_GetStringValue(cJSON_GetObjectItem(call, "id"));
+        const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(call, "name"));
         const cJSON *args = cJSON_GetObjectItem(call, "args");
         char *args_json = args ? cJSON_PrintUnformatted(args) : NULL;
         if (args && !args_json) {
@@ -268,7 +296,8 @@ static live_err_t handle_tool_call(live_core_t *core, const cJSON *tool_call)
             core->tool_turn = true;
         }
         live_event_t e = {.type = LIVE_EV_TOOL_CALL,
-                          .tool_call = {id, name, args_json ? args_json : "{}", silent}};
+                          .tool_call = {id, name, args_json ? args_json : "{}", silent,
+                                        .respond = !silent || !any_blocking, .last = call == last}};
         emit(core, &e);
         free(args_json);
     }

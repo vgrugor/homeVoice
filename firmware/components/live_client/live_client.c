@@ -35,6 +35,8 @@ static size_t rx_cap;
 static char *audio_msg;            // буфер одного повідомлення зі звуком мікрофона
 static size_t audio_msg_cap;
 
+static void clear_group(void);
+
 static void report_closed(live_close_t why)
 {
     if (close_reported) {
@@ -157,6 +159,7 @@ esp_err_t live_client_connect(const char *model)
     close_reported = false;
     close_reason = LIVE_CLOSE_OTHER;
     live_core_init(&core, cfg.function_declarations_json, on_core_event, NULL);
+    clear_group();   // відповіді недоговореної групи старій Сесії вже не потрібні
 
     size_t url_len = strlen(URL_FMT) + strlen(cfg.api_key);
     char *url = malloc(url_len);
@@ -236,13 +239,57 @@ esp_err_t live_client_end_audio(void)
     return send_text(msg, sizeof(msg) - 1);
 }
 
-esp_err_t live_client_send_tool_response(const char *id, const char *name, const char *result_json, bool silent)
+// Відповіді на виклики поточного toolCall, доки не прийде останній (див. live_core.h).
+#define MAX_GROUP 8
+static struct {
+    char *id, *name, *result;
+    bool silent;
+} group[MAX_GROUP];
+static int group_n;
+
+static void clear_group(void)
 {
-    char *msg = live_build_tool_response(id, name, result_json, silent);
-    if (!msg) {
-        return ESP_ERR_NO_MEM;
+    for (int i = 0; i < group_n; i++) {
+        free(group[i].id);
+        free(group[i].name);
+        free(group[i].result);
     }
-    esp_err_t err = send_text(msg, strlen(msg));
-    free(msg);
+    group_n = 0;
+}
+
+esp_err_t live_client_send_tool_response(const char *id, const char *name, const char *result_json,
+                                         bool silent, bool respond, bool last)
+{
+    esp_err_t err = ESP_OK;
+    if (respond) {
+        if (group_n < MAX_GROUP) {
+            group[group_n].id = strdup(id);
+            group[group_n].name = strdup(name);
+            group[group_n].result = strdup(result_json);
+            group[group_n].silent = silent;
+            group_n++;
+        } else {
+            ESP_LOGW(TAG, "Понад %d викликів в одному toolCall: відповідь на %s відкинуто", MAX_GROUP, name);
+        }
+    }
+    if (!last || group_n == 0) {
+        return ESP_OK;
+    }
+    live_tool_result_t items[MAX_GROUP];
+    for (int i = 0; i < group_n; i++) {
+        items[i] = (live_tool_result_t){group[i].id, group[i].name, group[i].result, group[i].silent};
+    }
+    bool complete = true;
+    for (int i = 0; i < group_n; i++) {
+        complete &= group[i].id && group[i].name && group[i].result;
+    }
+    char *msg = complete ? live_build_tool_responses(items, (size_t)group_n) : NULL;
+    if (!msg) {
+        err = ESP_ERR_NO_MEM;
+    } else {
+        err = send_text(msg, strlen(msg));
+        free(msg);
+    }
+    clear_group();
     return err;
 }

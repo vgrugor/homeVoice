@@ -4,6 +4,7 @@
 Та сама модель, голос, системна інструкція й функції, що й у прошивці. Замість
 мікрофона — текст із клавіатури, замість динаміка плати — динамік Mac (afplay).
 Таймери й будильники імітуються тут же, тож «постав», «які є», «скасуй» працюють узгоджено.
+Прогноз погоди — вигаданий (eval.FAKE_WEATHER), не справжній.
 Це одна Сесія: Alexa пам'ятає попередні запитання, поки ти не вийдеш.
 
     .venv/bin/python chat.py
@@ -95,6 +96,8 @@ class Board:
             return {"error": "немає таймера чи будильника з таким id"}
         if name == "get_time":
             return le.ev.local_time()
+        if name == "get_weather":
+            return le.ev.fake_tool(name, args)   # вигаданий прогноз, а не справжній
         return {"ok": True}
 
     @staticmethod
@@ -142,16 +145,10 @@ async def ask(ws, board: Board, text: str) -> tuple:
     while True:
         msg = json.loads(await asyncio.wait_for(ws.recv(), le.TIMEOUT_S))
         if "toolCall" in msg:
-            responses, blocking = [], False
-            for fc in msg["toolCall"].get("functionCalls", []):
-                args = fc.get("args") or {}
-                print("   ", Board.describe(fc["name"], args), flush=True)
-                resp = {"result": board.call(fc["name"], args)}
-                if fc["name"] in le.SILENT_FUNCTIONS:
-                    resp["scheduling"] = "SILENT"
-                else:
-                    blocking = True
-                responses.append({"id": fc.get("id"), "name": fc["name"], "response": resp})
+            def call(name, args):
+                print("   ", Board.describe(name, args), flush=True)
+                return board.call(name, args)
+            responses, blocking = le.tool_responses(msg["toolCall"].get("functionCalls", []), call)
             await ws.send(json.dumps({"toolResponse": {"functionResponses": responses}}))
             tool_pending = blocking or not audio
             continue

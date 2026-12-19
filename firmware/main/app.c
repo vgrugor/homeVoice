@@ -37,6 +37,7 @@
 #include "net.h"
 #include "timers.h"
 #include "wakeword.h"
+#include "weather_fetch.h"
 
 static const char *TAG = "app";
 
@@ -58,7 +59,9 @@ typedef enum { CMD_CONNECT, CMD_DISCONNECT, CMD_END_AUDIO, CMD_TOOL } cmd_type_t
 
 typedef struct {
     cmd_type_t type;
-    bool silent;
+    bool silent;       // TOOL: tool_call.silent, .respond і .last (live_core.h)
+    bool respond;
+    bool last;
     char model[32];
     char id[48];
     char name[32];
@@ -356,7 +359,8 @@ static void on_live_event(void *ctx, const live_event_t *ev)
         handle(&(conv_event_t){.type = CONV_EV_AUDIO, .audio = {ev->audio.pcm, ev->audio.len}});
         break;
     case LIVE_EV_TOOL_CALL: {
-        cmd_t cmd = {.type = CMD_TOOL, .silent = ev->tool_call.silent};
+        cmd_t cmd = {.type = CMD_TOOL, .silent = ev->tool_call.silent,
+                     .respond = ev->tool_call.respond, .last = ev->tool_call.last};
         strlcpy(cmd.id, ev->tool_call.id ? ev->tool_call.id : "", sizeof(cmd.id));
         strlcpy(cmd.name, ev->tool_call.name, sizeof(cmd.name));
         strlcpy(cmd.args, ev->tool_call.args_json ? ev->tool_call.args_json : "{}", sizeof(cmd.args));
@@ -582,6 +586,12 @@ static void update_session_bar(void)
     }
 }
 
+// Результат виклику — у групову відповідь (live_client збирає відповіді одного toolCall).
+static void reply(const cmd_t *call, const char *result)
+{
+    live_client_send_tool_response(call->id, call->name, result, call->silent, call->respond, call->last);
+}
+
 static void run_tool(const cmd_t *call)
 {
     ESP_LOGI(TAG, "Функція %s(%s)", call->name, call->args);
@@ -595,14 +605,27 @@ static void run_tool(const cmd_t *call)
         char *res = timer_function(call->name, args);
         cJSON_Delete(args);
         ESP_LOGI(TAG, "  → %s", res);
-        live_client_send_tool_response(call->id, call->name, res, call->silent);
+        reply(call, res);
+        cJSON_free(res);
+        return;
+    }
+    if (strcmp(call->name, "get_weather") == 0) {
+        // Блокує worker до WEATHER_TIMEOUT_MS, коли кеш застарів: модель однаково чекає відповіді.
+        cJSON *args = cJSON_Parse(call->args);
+        int day = weather_day_arg(args);
+        cJSON_Delete(args);
+        static weather_forecast_t forecast;   // ~0,3 КБ: не на стеку; лише з worker
+        bool ok = day >= 0 && weather_fetch_get(&forecast);
+        char *res = weather_result(ok ? &forecast : NULL, day);
+        ESP_LOGI(TAG, "  → %s", res ? res : "(немає пам'яті)");
+        reply(call, res ? res : "{\"error\":\"немає пам'яті\"}");
         cJSON_free(res);
         return;
     }
     if (strcmp(call->name, "get_time") == 0) {
         char *res = time_function();
         ESP_LOGI(TAG, "  → %s", res);
-        live_client_send_tool_response(call->id, call->name, res, call->silent);
+        reply(call, res);
         cJSON_free(res);
         return;
     }
@@ -625,7 +648,7 @@ static void run_tool(const cmd_t *call)
             }
         }
     }
-    live_client_send_tool_response(call->id, call->name, result, call->silent);
+    reply(call, result);
 }
 
 // ---------------------------------------------------------------- задачі
@@ -904,7 +927,7 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
         ESP_LOGE(TAG, "Асистент не запустився");
         return;
     }
-    xTaskCreate(worker_task, "worker", 6144, NULL, 6, NULL);
+    xTaskCreate(worker_task, "worker", 8192, NULL, 6, NULL);  // 8 КБ: get_weather робить TLS-запит
     xTaskCreate(mic_task, "mic_up", 4096, NULL, 6, NULL);
     xTaskCreate(synth_task, "synth", 6144, NULL, 4, NULL);
     xTaskCreate(motion_task, "motion", 6144, NULL, 4, NULL);

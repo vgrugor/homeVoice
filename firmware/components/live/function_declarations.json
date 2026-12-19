@@ -124,5 +124,23 @@
       "type": "object",
       "properties": {}
     }
+  },
+  {
+    "name": "get_weather",
+    "behavior": "BLOCKING",
+    "description": "Прогноз погоди вдома: 0 — зараз і сьогодні, 1 — завтра, 2 — післязавтра. Інших міст і днів немає.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2
+        }
+      },
+      "required": [
+        "day"
+      ]
+    }
   }
 ]

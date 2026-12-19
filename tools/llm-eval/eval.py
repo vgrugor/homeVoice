@@ -92,6 +92,15 @@ FAKE_TIMERS = [
 FAKE_ALARMS = [
     {"id": 4, "label": "підйом", "at": "07:30", "day": "завтра"},
 ]
+# Прогноз «плати» — як weather_result у firmware/components/weather: сніг сьогодні, дощ завтра.
+FAKE_WEATHER = [
+    {"day": "сьогодні", "date": "2026-12-19", "now": {"temp": -2, "feels": -7, "sky": "слабкий сніг", "wind": 4},
+     "min": -4, "max": 1, "sky": "сніг", "precip_prob": 70, "precip_mm": 3.3, "wind_max": 7},
+    {"day": "завтра", "date": "2026-12-20", "min": 1, "max": 5, "sky": "дощ",
+     "precip_prob": 85, "precip_mm": 6.1, "wind_max": 6},
+    {"day": "післязавтра", "date": "2026-12-21", "min": -8, "max": 0, "sky": "ясно",
+     "precip_prob": 0, "precip_mm": 0, "wind_max": 3},
+]
 
 # Чоловічі форми, яких Alexa не має вживати про себе. Евристика, не вирок.
 MASCULINE_SELF = re.compile(
@@ -101,7 +110,7 @@ MASCULINE_SELF = re.compile(
     re.IGNORECASE,
 )
 # Те, що синтезатор зачитав би вголос, але не має: виклики функцій і ремарки.
-SPOKEN_TOOL = re.compile(r"\b(show_text|show_emotion|set_timer|set_alarm|list_timers|cancel_timer|get_time)\b|\w+\(\{")
+SPOKEN_TOOL = re.compile(r"\b(show_text|show_emotion|set_timer|set_alarm|list_timers|cancel_timer|get_time|get_weather)\b|\w+\(\{")
 STAGE_DIRECTION = re.compile(r"\([^)]*\)")
 MARKDOWN = re.compile(r"(\*\*|__|^#|^\s*[-*] |`)", re.MULTILINE)
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
@@ -202,6 +211,11 @@ def fake_tool(name: str, args: dict) -> Any:
         if not m or int(m[1]) > 23 or int(m[2]) > 59:
             return {"error": "час у форматі ГГ:ХХ"}
         return {"id": 5, "at": f"{int(m[1]):02d}:{m[2]}", "day": "завтра"}
+    if name == "get_weather":
+        day = args.get("day")
+        if not isinstance(day, int) or isinstance(day, bool) or not 0 <= day <= 2:
+            return {"error": "день від 0 до 2"}
+        return FAKE_WEATHER[day]
     if name == "cancel_timer":
         ok = any(t["id"] == args.get("id") for t in FAKE_TIMERS + FAKE_ALARMS)
         return {"result": "ok"} if ok else {"error": "немає таймера чи будильника з таким id"}

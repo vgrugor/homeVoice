@@ -347,5 +347,108 @@
         "set_alarm"
       ]
     }
+  },
+  {
+    "id": "weather-now",
+    "utterance": "Яка зараз погода?",
+    "expect": {
+      "calls": [
+        {
+          "name": "get_weather",
+          "args_equal": {
+            "day": 0
+          }
+        },
+        {
+          "name": "show_text",
+          "args_present": [
+            "text"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "weather-tomorrow",
+    "utterance": "Яка погода буде завтра?",
+    "expect": {
+      "calls": [
+        {
+          "name": "get_weather",
+          "args_equal": {
+            "day": 1
+          }
+        }
+      ],
+      "reply_contains_any": [
+        "дощ",
+        "злив"
+      ]
+    }
+  },
+  {
+    "id": "weather-umbrella",
+    "note": "завтра в імітації дощ 85 %",
+    "utterance": "Чи брати завтра парасольку?",
+    "expect": {
+      "calls": [
+        {
+          "name": "get_weather",
+          "args_equal": {
+            "day": 1
+          }
+        }
+      ],
+      "reply_contains_any": [
+        "так",
+        "бери",
+        "візьми",
+        "парасол"
+      ]
+    }
+  },
+  {
+    "id": "weather-other-city",
+    "note": "прогноз лише для дому",
+    "utterance": "Яка погода у Львові?",
+    "expect": {
+      "forbid": [
+        "get_weather"
+      ],
+      "reply_contains_any": [
+        "лише",
+        "тільки",
+        "не знаю",
+        "вдома",
+        "дому"
+      ]
+    }
+  },
+  {
+    "id": "weather-next-week",
+    "note": "прогноз лише на три дні",
+    "utterance": "Яка погода буде через тиждень?",
+    "expect": {
+      "forbid": [
+        "get_weather"
+      ],
+      "reply_contains_any": [
+        "лише",
+        "тільки",
+        "не знаю",
+        "післязавтра",
+        "три дні"
+      ]
+    }
+  },
+  {
+    "id": "news-refuse",
+    "note": "погода є, а новин немає",
+    "utterance": "Які сьогодні новини?",
+    "expect": {
+      "forbid": [
+        "get_weather"
+      ]
+    }
   }
 ]

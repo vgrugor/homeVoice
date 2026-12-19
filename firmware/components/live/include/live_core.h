@@ -22,7 +22,7 @@ typedef enum {
     LIVE_EV_HEARD_TEXT,      // транскрипція того, що почула (для журналу)
     LIVE_EV_SAID_TEXT,       // транскрипція того, що каже (для журналу)
     LIVE_EV_AUDIO,           // шматок відповіді: PCM 24 кГц моно 16 біт
-    LIVE_EV_TOOL_CALL,       // модель викликає функцію плати; відповісти live_build_tool_response
+    LIVE_EV_TOOL_CALL,       // модель викликає функцію плати; відповісти live_build_tool_responses
     LIVE_EV_REPLY_DONE,      // Відповідь на Звернення завершена
 } live_event_type_t;
 
@@ -39,6 +39,13 @@ typedef struct {
             // Неблокувальна функція (behavior NON_BLOCKING, лише екран): відповісти на неї
             // з silent = true, щоб модель не починала хід заново й не повторювала сказане.
             bool silent;
+            // Чи надсилати відповідь на цей виклик. На всі виклики одного toolCall відповідають
+            // одним повідомленням: якщо серед них є блокувальний, то лише на блокувальні, бо
+            // відповідь на неблокувальний поруч із ним запускає ще один хід і модель повторює
+            // всю Відповідь; якщо блокувальних немає — на всі (без відповіді модель мовчить).
+            bool respond;
+            // Останній виклик цього toolCall: після нього зібрані відповіді треба надіслати.
+            bool last;
         } tool_call;                                             // TOOL_CALL
     };
 } live_event_t;
@@ -100,6 +107,18 @@ size_t live_audio_message_size(size_t pcm_len);
 // silent — для неблокувальної функції (tool_call.silent): додає scheduling SILENT.
 // Рядок виділено malloc; NULL, якщо result_json не JSON або не вистачило пам'яті.
 char *live_build_tool_response(const char *id, const char *name, const char *result_json, bool silent);
+
+// Відповідь на кілька викликів одного toolCall одним повідомленням (див. tool_call.respond).
+typedef struct {
+    const char *id;
+    const char *name;
+    const char *result_json;   // об'єкт JSON
+    bool silent;
+} live_tool_result_t;
+
+// Рядок виділено malloc; звільнити free(). NULL, якщо n == 0, якийсь result_json не є
+// об'єктом JSON або не вистачило пам'яті.
+char *live_build_tool_responses(const live_tool_result_t *results, size_t n);
 
 // ---------------------------------------------------------------- закриття з'єднання
 

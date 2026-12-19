@@ -45,8 +45,11 @@ bool live_client_ready(void);
 esp_err_t live_client_send_audio(const int16_t *pcm, size_t samples);
 // Звуку більше не буде (кінець Звернення).
 esp_err_t live_client_end_audio(void);
-// Відповідь на виклик функції (LIVE_EV_TOOL_CALL).
-esp_err_t live_client_send_tool_response(const char *id, const char *name, const char *result_json, bool silent);
+// Відповідь на виклик функції (LIVE_EV_TOOL_CALL): передати silent, respond і last із події.
+// Відповіді на виклики одного toolCall збираються й ідуть одним повідомленням, коли прийде
+// виклик із last; виклик із respond == false нічого не додає, лише може завершити групу.
+esp_err_t live_client_send_tool_response(const char *id, const char *name, const char *result_json,
+                                         bool silent, bool respond, bool last);
 
 #ifdef __cplusplus
 }

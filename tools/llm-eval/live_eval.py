@@ -26,7 +26,7 @@ import time
 import wave
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import websockets
 
@@ -62,6 +62,28 @@ def write_wav(path: Path, pcm: bytes, rate: int) -> None:
 # Неблокувальні функції (лише екран): модель не чекає результату, а відповідь на них
 # іде з scheduling SILENT, щоб модель не починала хід заново й не повторювала сказане.
 SILENT_FUNCTIONS = {d["name"] for d in ev.LIVE_DECLARATIONS if d.get("behavior") == "NON_BLOCKING"}
+
+
+def tool_responses(function_calls: List[dict], call) -> Tuple[List[dict], bool]:
+    """Відповідь на один toolCall так, як відповідає плата (live_core.c, tool_call.respond).
+
+    Усе одним повідомленням. Є блокувальний виклик — відповідь лише на блокувальні: відповідь
+    на неблокувальний поруч із ним запускає ще один хід, і модель повторює всю Відповідь.
+    Лише неблокувальні — відповідь на всі зі scheduling SILENT (без неї модель мовчить).
+    call(name, args) виконує функцію й повертає результат. Повертає (відповіді, чи був блокувальний).
+    """
+    blocking = any(fc["name"] not in SILENT_FUNCTIONS for fc in function_calls)
+    responses = []
+    for fc in function_calls:
+        result = call(fc["name"], fc.get("args") or {})
+        silent = fc["name"] in SILENT_FUNCTIONS
+        if silent and blocking:
+            continue
+        resp = {"result": result}
+        if silent:
+            resp["scheduling"] = "SILENT"
+        responses.append({"id": fc.get("id"), "name": fc["name"], "response": resp})
+    return responses, blocking
 
 
 def gemini_tools() -> List[dict]:
@@ -173,17 +195,10 @@ async def run_dialog(key: str, model: str, pcm: bytes, system_prompt: str,
                 break
             msg = json.loads(raw)
             if "toolCall" in msg:
-                responses = []
-                blocking = False
-                for fc in msg["toolCall"].get("functionCalls", []):
-                    args = fc.get("args") or {}
-                    out["calls"].append((fc["name"], args))
-                    resp = {"result": ev.fake_tool(fc["name"], args)}
-                    if fc["name"] in SILENT_FUNCTIONS:
-                        resp["scheduling"] = "SILENT"
-                    else:
-                        blocking = True
-                    responses.append({"id": fc.get("id"), "name": fc["name"], "response": resp})
+                def call(name, args):
+                    out["calls"].append((name, args))
+                    return ev.fake_tool(name, args)
+                responses, blocking = tool_responses(msg["toolCall"].get("functionCalls", []), call)
                 await ws.send(json.dumps({"toolResponse": {"functionResponses": responses}}))
                 # хід із викликом закінчиться, а мова прийде в наступному
                 tool_pending = blocking or not out["audio"]
