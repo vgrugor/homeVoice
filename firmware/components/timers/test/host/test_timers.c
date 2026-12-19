@@ -62,10 +62,11 @@ static int set(int seconds, const char *label, const char *ann)
 #define EXPECT_INT(got, want)                                                     \
     do {                                                                          \
         checks++;                                                                 \
-        if ((got) != (want)) {                                                    \
+        int got_ = (int)(got); /* раз: got може мати побічні дії */               \
+        if (got_ != (int)(want)) {                                                \
             failures++;                                                           \
             printf("  НЕ ПРОЙШЛО %s:%d: %s = %d, а чекали %d\n", __FILE__, __LINE__, \
-                   #got, (int)(got), (int)(want));                                \
+                   #got, got_, (int)(want));                                      \
         }                                                                         \
     } while (0)
 
@@ -311,6 +312,252 @@ static void ring_finishes_and_announcement_discarded_once(void)
     EXPECT("");
 }
 
+// ---------------------------------------------------------------- Будильники
+
+#define MIN_MS (60u * 1000u)
+#define HOUR_MS (60u * MIN_MS)
+
+static int set_alarm(uint32_t in_ms, const char *label, const char *ann)
+{
+    int id = -1;
+    timers_result_t r = timers_set_alarm(&t, now, now + in_ms, label, ann, &id);
+    return r == TIMERS_OK ? id : -(int)r;
+}
+
+// Відновити Будильник із NVS; in_ms < 0 — його час минув стільки тому.
+static timers_result_t restore(int id, int32_t in_ms, const char *label, const char *ann)
+{
+    return timers_restore_alarm(&t, now, id, now + (uint32_t)in_ms, label, ann);
+}
+
+// Повтор Дзвінка без Оголошення, що закінчується паузою.
+static void fallback_repeat_then_pause(void)
+{
+    one_repeat("fallback");
+    wait_ms(TIMERS_RING_PAUSE_MS);
+    EXPECT("signal");
+}
+
+static void alarm_set_list_shared_ids(void)
+{
+    printf("Будильник: поставити, перелічити разом із Таймерами, спільні id\n");
+    start();
+    EXPECT_INT(set(600, "чай", ""), 1);
+    EXPECT_INT(set_alarm(8 * HOUR_MS, "підйом", "Вставай!"), 2);
+    EXPECT("synth:2:Вставай!");
+    EXPECT_INT(set(60, "яйця", ""), 3);
+    EXPECT_INT(set_alarm(30 * MIN_MS, "дзвінок", ""), 4);
+    EXPECT("");
+    timers_info_t info[TIMERS_CAPACITY];
+    int n = timers_list(&t, now, info, TIMERS_CAPACITY);
+    EXPECT_INT(n, 4);
+    // за моментом спрацювання, обидва види разом
+    EXPECT_INT(info[0].id, 3);
+    EXPECT_INT(info[0].kind, TIMERS_KIND_TIMER);
+    EXPECT_INT(info[1].id, 1);
+    EXPECT_INT(info[2].id, 4);
+    EXPECT_INT(info[2].kind, TIMERS_KIND_ALARM);
+    EXPECT_INT(info[2].due == now + 30 * MIN_MS, 1);
+    EXPECT_INT(info[3].id, 2);
+    EXPECT_INT(info[3].kind, TIMERS_KIND_ALARM);
+    EXPECT_INT(strcmp(info[3].label, "підйом"), 0);
+    // список коротший за кількість — найближчі
+    n = timers_list(&t, now, info, 2);
+    EXPECT_INT(n, 2);
+    EXPECT_INT(info[0].id, 3);
+    EXPECT_INT(info[1].id, 1);
+    // скасування Будильника — тим самим cancel
+    EXPECT_INT(timers_cancel(&t, 2), 1);
+    EXPECT("discard:2");
+    EXPECT_INT(timers_list(&t, now, info, TIMERS_CAPACITY), 3);
+}
+
+static void alarm_limits(void)
+{
+    printf("межі Будильників: п'ять, окремо від Таймерів; від «зараз» до 24 год\n");
+    start();
+    EXPECT_INT(set_alarm(0, "a", ""), -TIMERS_ERR_RANGE);
+    EXPECT_INT(timers_set_alarm(&t, now, now - 1, "a", "", NULL), TIMERS_ERR_RANGE);
+    EXPECT_INT(set_alarm(24 * HOUR_MS + 1, "a", ""), -TIMERS_ERR_RANGE);
+    EXPECT_INT(set_alarm(24 * HOUR_MS, "a", "") > 0, 1);
+    for (int i = 0; i < TIMERS_MAX_ALARMS - 1; i++) {
+        EXPECT_INT(set_alarm(HOUR_MS, "b", "") > 0, 1);
+    }
+    EXPECT_INT(set_alarm(HOUR_MS, "c", ""), -TIMERS_ERR_FULL);
+    // Таймери — окремо: усі п'ять ставляться
+    for (int i = 0; i < TIMERS_MAX; i++) {
+        EXPECT_INT(set(100, "t", "") > 0, 1);
+    }
+    EXPECT_INT(set(100, "t", ""), -TIMERS_ERR_FULL);
+    // і Таймери не забирають місця Будильникам
+    EXPECT_INT(timers_cancel(&t, 1), 1);
+    EXPECT_INT(set_alarm(HOUR_MS, "c", "") > 0, 1);
+    log_buf[0] = 0;
+}
+
+static void alarm_rings_five_times(void)
+{
+    printf("Дзвінок Будильника: п'ять повторів і тиша\n");
+    start();
+    set_alarm(MIN_MS, "підйом", "Вставай!");
+    timers_announcement_done(&t, 1, true);
+    log_buf[0] = 0;
+    wait_ms(MIN_MS);
+    EXPECT("ring:підйом signal");
+    for (int i = 0; i < TIMERS_ALARM_RING_REPEATS - 1; i++) {
+        one_repeat("announce:1");
+        wait_ms(TIMERS_RING_PAUSE_MS);
+        EXPECT("signal");
+    }
+    ev(TIMERS_EV_PLAYBACK_DONE);
+    EXPECT("announce:1");
+    ev(TIMERS_EV_PLAYBACK_DONE);
+    EXPECT("discard:1");                  // після п'ятого — кінець
+    wait_ms(TIMERS_RING_PAUSE_MS * 3);
+    EXPECT("");
+}
+
+static void alarm_then_timer_keep_own_repeats(void)
+{
+    printf("Будильник і Таймер у черзі: кожен зі своєю кількістю повторів\n");
+    start();
+    set_alarm(10000, "підйом", "");
+    set(11, "чай", "");
+    log_buf[0] = 0;
+    wait_s(11);
+    EXPECT("ring:підйом signal");
+    for (int i = 0; i < TIMERS_ALARM_RING_REPEATS - 1; i++) {
+        fallback_repeat_then_pause();
+    }
+    ev(TIMERS_EV_PLAYBACK_DONE);
+    EXPECT("fallback");
+    ev(TIMERS_EV_PLAYBACK_DONE);
+    EXPECT("discard:1 ring:чай signal");
+    for (int i = 0; i < TIMERS_RING_REPEATS - 1; i++) {
+        fallback_repeat_then_pause();
+    }
+    ev(TIMERS_EV_PLAYBACK_DONE);
+    EXPECT("fallback");
+    ev(TIMERS_EV_PLAYBACK_DONE);
+    EXPECT("discard:2");                  // у Таймера — три
+}
+
+static void cancel_ringing_alarm(void)
+{
+    printf("скасувати Будильник, що дзвонить; Звернення зупиняє Будильник цілком\n");
+    start();
+    set_alarm(10000, "a", "");
+    set_alarm(20000, "b", "");
+    log_buf[0] = 0;
+    wait_s(10);
+    EXPECT("ring:a signal");
+    EXPECT_INT(timers_cancel(&t, 1), 1);
+    EXPECT("discard:1");
+    wait_s(10);
+    EXPECT("ring:b signal");
+    fallback_repeat_then_pause();
+    fallback_repeat_then_pause();
+    ev(TIMERS_EV_UTTERANCE);              // посеред третього повтору
+    EXPECT("discard:2");
+    ev(TIMERS_EV_IDLE);
+    wait_ms(TIMERS_RING_PAUSE_MS * 5);
+    EXPECT("");
+}
+
+static void restore_future(void)
+{
+    printf("відновлення: Будильник у майбутньому, з id із NVS\n");
+    start();
+    EXPECT_INT(restore(7, (int32_t)(8 * HOUR_MS), "підйом", "Вставай!"), TIMERS_OK);
+    EXPECT("synth:7:Вставай!");           // Оголошення озвучується знову
+    EXPECT_INT(restore(3, (int32_t)HOUR_MS, "інший", ""), TIMERS_OK);
+    EXPECT_INT(restore(7, (int32_t)HOUR_MS, "дубль", ""), TIMERS_ERR_ID);
+    EXPECT_INT(restore(0, (int32_t)HOUR_MS, "нуль", ""), TIMERS_ERR_ID);
+    EXPECT_INT(restore(9, (int32_t)(24 * HOUR_MS + 1), "далеко", ""), TIMERS_ERR_RANGE);
+    // нові id — після найбільшого відновленого
+    EXPECT_INT(set(60, "чай", ""), 8);
+    EXPECT_INT(set_alarm(HOUR_MS, "x", ""), 9);
+    timers_info_t info[TIMERS_CAPACITY];
+    EXPECT_INT(timers_list(&t, now, info, TIMERS_CAPACITY), 4);
+    EXPECT_INT(info[3].id, 7);
+    EXPECT_INT(info[3].kind, TIMERS_KIND_ALARM);
+    timers_cancel(&t, 8);
+    timers_cancel(&t, 9);
+    log_buf[0] = 0;
+    wait_ms(HOUR_MS);
+    EXPECT("ring:інший signal");          // відновлений дзвонить, як звичайний
+}
+
+static void restore_just_missed(void)
+{
+    printf("відновлення: пропущений ≤ 30 хв тому — дзвонить одразу\n");
+    start();
+    EXPECT_INT(restore(4, -(int32_t)(10 * MIN_MS), "підйом", "Вставай!"), TIMERS_OK);
+    EXPECT("synth:4:Вставай! ring:підйом signal");
+    EXPECT_INT(restore(5, -(int32_t)TIMERS_ALARM_LATE_MS, "межа", ""), TIMERS_OK);
+    EXPECT("");                           // у черзі за першим
+    timers_info_t info[TIMERS_CAPACITY];
+    EXPECT_INT(timers_list(&t, now, info, TIMERS_CAPACITY), 0);  // уже не «поставлені»
+    EXPECT_INT(set(60, "чай", ""), 6);
+    log_buf[0] = 0;
+    for (int i = 0; i < TIMERS_ALARM_RING_REPEATS - 1; i++) {
+        fallback_repeat_then_pause();
+    }
+    ev(TIMERS_EV_PLAYBACK_DONE);
+    EXPECT("fallback");
+    ev(TIMERS_EV_PLAYBACK_DONE);
+    EXPECT("discard:4 ring:межа signal");
+}
+
+static void restore_long_missed(void)
+{
+    printf("відновлення: пропущений давніше 30 хв — відкинути\n");
+    start();
+    EXPECT_INT(restore(4, -(int32_t)(TIMERS_ALARM_LATE_MS + 1), "підйом", "Вставай!"), TIMERS_ERR_EXPIRED);
+    EXPECT("");
+    wait_s(1);
+    EXPECT("");
+    // id усе одно не повториться
+    EXPECT_INT(set(60, "чай", ""), 5);
+}
+
+static void restore_respects_limit(void)
+{
+    printf("відновлення: не більше п'яти Будильників\n");
+    start();
+    for (int i = 1; i <= TIMERS_MAX_ALARMS; i++) {
+        EXPECT_INT(restore(i, (int32_t)HOUR_MS, "a", ""), TIMERS_OK);
+    }
+    EXPECT_INT(restore(10, (int32_t)HOUR_MS, "a", ""), TIMERS_ERR_FULL);
+}
+
+static void queue_never_overflows(void)
+{
+    printf("черга Дзвінків не переповнюється, поки пристрій зайнятий\n");
+    start();
+    ev(TIMERS_EV_BUSY);
+    for (int i = 0; i < TIMERS_MAX; i++) {
+        set(1, "t", "");
+        set_alarm(1000, "a", "");
+    }
+    wait_s(1);                            // десятеро в черзі
+    for (int i = 0; i < TIMERS_MAX; i++) {
+        EXPECT_INT(set(1, "u", "") > 0, 1);
+    }
+    wait_s(1);                            // місця в черзі нема — лишаються поставленими
+    EXPECT_INT(set(1, "u", ""), -TIMERS_ERR_FULL);
+    timers_info_t info[TIMERS_CAPACITY];
+    EXPECT_INT(timers_list(&t, now, info, TIMERS_CAPACITY), TIMERS_MAX);
+    EXPECT_INT(info[0].remaining_seconds, 0);
+    log_buf[0] = 0;
+    ev(TIMERS_EV_IDLE);
+    EXPECT("ring:t signal");
+    ev(TIMERS_EV_UTTERANCE);
+    EXPECT("discard:1");
+    wait_s(1);                            // звільнилось місце — один перейшов у чергу
+    EXPECT_INT(timers_list(&t, now, info, TIMERS_CAPACITY), TIMERS_MAX - 1);
+}
+
 int main(void)
 {
     set_list_cancel();
@@ -326,6 +573,16 @@ int main(void)
     cancel_ringing_and_queued();
     late_announcement_for_cancelled();
     ring_finishes_and_announcement_discarded_once();
+    alarm_set_list_shared_ids();
+    alarm_limits();
+    alarm_rings_five_times();
+    alarm_then_timer_keep_own_repeats();
+    cancel_ringing_alarm();
+    restore_future();
+    restore_just_missed();
+    restore_long_missed();
+    restore_respects_limit();
+    queue_never_overflows();
     printf("\n%d перевірок, %d не пройшло\n", checks, failures);
     return failures ? 1 : 0;
 }

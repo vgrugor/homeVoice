@@ -125,7 +125,7 @@ static struct {
     int id;          // 0 — вільно
     uint8_t *pcm;
     size_t len;
-} announcements[TIMERS_MAX * 2];
+} announcements[TIMERS_CAPACITY * 2];
 static live_tts_config_t tts_cfg;
 
 typedef struct {
@@ -724,7 +724,7 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     conv_lock = xSemaphoreCreateMutex();
     timers_lock = xSemaphoreCreateMutex();
     cmds = xQueueCreate(16, sizeof(cmd_t));
-    synth_jobs = xQueueCreate(TIMERS_MAX, sizeof(synth_job_t));
+    synth_jobs = xQueueCreate(TIMERS_CAPACITY, sizeof(synth_job_t));
     timers_init(&tmr, on_timers_action, NULL);
     motion_init(&mot);
     alexa_prompt = client->system_prompt;

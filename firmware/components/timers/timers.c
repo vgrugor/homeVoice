@@ -1,6 +1,7 @@
-// Таймери й Дзвінки. Таймер, що сплив, переходить з active у чергу Дзвінків; queue[0] — той,
-// що дзвонить (або чекає, поки пристрій звільниться). Повтор Дзвінка: сигнал → Оголошення
+// Таймери, Будильники й Дзвінки. Запис, що сплив, переходить з active у чергу Дзвінків; queue[0] —
+// той, що дзвонить (або чекає, поки пристрій звільниться). Повтор Дзвінка: сигнал → Оголошення
 // (або «Пора, роби!») → пауза; після останнього повтору — без паузи, одразу наступний.
+// Таймер і Будильник відрізняються лише межами, кількістю повторів і відновленням.
 #include "timers.h"
 
 #include <string.h>
@@ -22,6 +23,35 @@ void timers_init(timers_t *t, timers_action_cb_t on_action, void *ctx)
     t->on_action = on_action;
     t->ctx = ctx;
     t->next_id = 1;
+}
+
+static int repeats_of(const timers_timer_t *tm)
+{
+    return tm->kind == TIMERS_KIND_ALARM ? TIMERS_ALARM_RING_REPEATS : TIMERS_RING_REPEATS;
+}
+
+static int count_active(const timers_t *t, timers_kind_t kind)
+{
+    int n = 0;
+    for (int i = 0; i < t->active_count; i++) {
+        n += t->active[i].kind == kind;
+    }
+    return n;
+}
+
+static bool id_taken(const timers_t *t, int id)
+{
+    for (int i = 0; i < t->active_count; i++) {
+        if (t->active[i].id == id) {
+            return true;
+        }
+    }
+    for (int i = 0; i < t->queue_count; i++) {
+        if (t->queue[i].id == id) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------- Дзвінок
@@ -71,45 +101,118 @@ static void end_ring(timers_t *t)
 
 // ---------------------------------------------------------------- команди
 
+// Заповнити запис і попросити озвучити Оголошення. Місце й id перевіряє той, хто викликає.
+static void fill(timers_t *t, timers_timer_t *tm, int id, timers_kind_t kind, uint32_t at,
+                 const char *label, const char *announcement)
+{
+    memset(tm, 0, sizeof *tm);
+    tm->id = id;
+    tm->kind = kind;
+    strncpy(tm->label, label ? label : "", sizeof tm->label - 1);
+    tm->due = at;
+    bool has_text = announcement && announcement[0];
+    tm->ann = has_text ? TIMERS_ANN_PENDING : TIMERS_ANN_FAILED;
+    if (has_text) {
+        act(t, TIMERS_ACT_SYNTHESIZE, id, announcement);
+    }
+}
+
+static timers_result_t add(timers_t *t, timers_kind_t kind, uint32_t at, const char *label,
+                           const char *announcement, int *id_out)
+{
+    int max = kind == TIMERS_KIND_ALARM ? TIMERS_MAX_ALARMS : TIMERS_MAX;
+    if (count_active(t, kind) >= max) {
+        return TIMERS_ERR_FULL;
+    }
+    int id = t->next_id++;
+    if (id_out) {
+        *id_out = id;
+    }
+    fill(t, &t->active[t->active_count++], id, kind, at, label, announcement);
+    return TIMERS_OK;
+}
+
 timers_result_t timers_set(timers_t *t, uint32_t now, int seconds, const char *label,
                            const char *announcement, int *id_out)
 {
     if (seconds < 1 || seconds > TIMERS_MAX_SECONDS) {
         return TIMERS_ERR_RANGE;
     }
-    if (t->active_count >= TIMERS_MAX) {
+    return add(t, TIMERS_KIND_TIMER, now + (uint32_t)seconds * 1000u, label, announcement, id_out);
+}
+
+static bool alarm_in_range(uint32_t now, uint32_t at)
+{
+    int32_t in = (int32_t)(at - now);
+    return in > 0 && (uint32_t)in <= TIMERS_ALARM_MAX_MS;
+}
+
+timers_result_t timers_set_alarm(timers_t *t, uint32_t now, uint32_t at, const char *label,
+                                 const char *announcement, int *id_out)
+{
+    if (!alarm_in_range(now, at)) {
+        return TIMERS_ERR_RANGE;
+    }
+    return add(t, TIMERS_KIND_ALARM, at, label, announcement, id_out);
+}
+
+static void bump_next_id(timers_t *t, int id)
+{
+    if (id >= t->next_id) {
+        t->next_id = id + 1;
+    }
+}
+
+timers_result_t timers_restore_alarm(timers_t *t, uint32_t now, int id, uint32_t at,
+                                     const char *label, const char *announcement)
+{
+    if (id <= 0 || id_taken(t, id)) {
+        return TIMERS_ERR_ID;
+    }
+    if (alarm_in_range(now, at)) {
+        if (count_active(t, TIMERS_KIND_ALARM) >= TIMERS_MAX_ALARMS) {
+            return TIMERS_ERR_FULL;
+        }
+        bump_next_id(t, id);
+        fill(t, &t->active[t->active_count++], id, TIMERS_KIND_ALARM, at, label, announcement);
+        return TIMERS_OK;
+    }
+    int32_t late = (int32_t)(now - at);
+    if (late < 0) {
+        return TIMERS_ERR_RANGE;   // далі ніж за 24 год
+    }
+    if ((uint32_t)late > TIMERS_ALARM_LATE_MS) {
+        bump_next_id(t, id);   // запис ще може бути в NVS — його id не роздавати
+        return TIMERS_ERR_EXPIRED;
+    }
+    if (t->queue_count >= TIMERS_CAPACITY) {
         return TIMERS_ERR_FULL;
     }
-    timers_timer_t *tm = &t->active[t->active_count++];
-    memset(tm, 0, sizeof *tm);
-    tm->id = t->next_id++;
-    strncpy(tm->label, label ? label : "", sizeof tm->label - 1);
-    tm->due = now + (uint32_t)seconds * 1000u;
-    bool has_text = announcement && announcement[0];
-    tm->ann = has_text ? TIMERS_ANN_PENDING : TIMERS_ANN_FAILED;
-    if (id_out) {
-        *id_out = tm->id;
-    }
-    if (has_text) {
-        act(t, TIMERS_ACT_SYNTHESIZE, tm->id, announcement);
-    }
+    bump_next_id(t, id);
+    fill(t, &t->queue[t->queue_count++], id, TIMERS_KIND_ALARM, at, label, announcement);
+    maybe_start_ring(t);
     return TIMERS_OK;
 }
 
 int timers_list(const timers_t *t, uint32_t now, timers_info_t *out, int max)
 {
     int n = 0;
-    for (int i = 0; i < t->active_count && n < max; i++) {
+    for (int i = 0; i < t->active_count; i++) {
         const timers_timer_t *tm = &t->active[i];
         int32_t left = (int32_t)(tm->due - now);
-        timers_info_t info = {tm->id, tm->label, left > 0 ? (int)((left + 999) / 1000) : 0};
-        // вставка за зростанням часу, що лишився
-        int j = n++;
-        while (j > 0 && out[j - 1].remaining_seconds > info.remaining_seconds) {
-            out[j] = out[j - 1];
+        timers_info_t info = {tm->id, tm->kind, tm->label, tm->due,
+                              left > 0 ? (int)((left + 999) / 1000) : 0};
+        // вставка за моментом спрацювання; що не вміщається в max — найдальші, відкидаються
+        int j = n < max ? n++ : max;
+        while (j > 0 && (int32_t)(out[j - 1].due - info.due) > 0) {
+            if (j < max) {
+                out[j] = out[j - 1];
+            }
             j--;
         }
-        out[j] = info;
+        if (j < max) {
+            out[j] = info;
+        }
     }
     return n;
 }
@@ -164,7 +267,7 @@ void timers_handle(timers_t *t, timers_event_t e, uint32_t now)
         if (t->step == TIMERS_RING_SIGNAL) {
             play_announcement(t);
         } else if (t->step == TIMERS_RING_ANNOUNCEMENT) {
-            if (t->repeat >= TIMERS_RING_REPEATS) {
+            if (t->repeat >= repeats_of(&t->queue[0])) {
                 end_ring(t);
             } else {
                 t->step = TIMERS_RING_PAUSE;
@@ -193,8 +296,9 @@ void timers_handle(timers_t *t, timers_event_t e, uint32_t now)
 
 void timers_tick(timers_t *t, uint32_t now)
 {
-    // Таймери, що сплили, — у чергу Дзвінків у порядку спрацювання.
-    for (;;) {
+    // Ті, що сплили, — у чергу Дзвінків у порядку спрацювання. Черга повна (пристрій довго
+    // зайнятий) — решта чекає в active і далі займає своє місце.
+    while (t->queue_count < TIMERS_CAPACITY) {
         int first = -1;
         for (int i = 0; i < t->active_count; i++) {
             if (due(t->active[i].due, now) && (first < 0 || (int32_t)(t->active[i].due - t->active[first].due) < 0)) {
