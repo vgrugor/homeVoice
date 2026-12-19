@@ -10,6 +10,7 @@
 //   виконувати з задачі WebSocket: закриття з'єднання з його ж задачі неможливе;
 // - mic: звук мікрофона на сервер, а поки з'єднання відкривається — у PSRAM наперед.
 #include "app.h"
+#include "alarm_store.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -127,6 +128,10 @@ static struct {
     size_t len;
 } announcements[TIMERS_CAPACITY * 2];
 static live_tts_config_t tts_cfg;
+// Будильники з NVS, що чекають часу з NTP (прочитано на старті).
+static alarm_record_t pending_alarms[TIMERS_MAX_ALARMS];
+static int pending_count;
+static bool alarms_restored;
 
 typedef struct {
     int id;
@@ -160,6 +165,7 @@ static void on_timers_action(void *ctx, const timers_action_t *a)
     }
     case TIMERS_ACT_DISCARD:
         free_announcement(a->id);
+        alarm_store_erase(a->id);  // Будильник скасовано чи відзвучав; для Таймера запису немає
         break;
     case TIMERS_ACT_SHOW_RING:
         ESP_LOGI(TAG, "Дзвінок таймера «%s»", a->text);
@@ -432,11 +438,19 @@ static char *timer_function(const char *name, const cJSON *args)
             cJSON_AddStringToObject(res, "error", "час ще невідомий");
         } else {
             time_t wall_now = time(NULL);
-            uint32_t at = now + (uint32_t)(next_local(wall_now, h, m) - wall_now) * 1000u;
-            timers_result_t r = timers_set_alarm(&tmr, now, at,
-                                                 cJSON_GetStringValue(cJSON_GetObjectItem(args, "label")),
-                                                 cJSON_GetStringValue(cJSON_GetObjectItem(args, "announcement")), &id);
+            time_t wall_at = next_local(wall_now, h, m);
+            uint32_t at = now + (uint32_t)(wall_at - wall_now) * 1000u;
+            const char *label = cJSON_GetStringValue(cJSON_GetObjectItem(args, "label"));
+            const char *announcement = cJSON_GetStringValue(cJSON_GetObjectItem(args, "announcement"));
+            timers_result_t r = timers_set_alarm(&tmr, now, at, label, announcement, &id);
             if (r == TIMERS_OK) {
+                static alarm_record_t rec;   // ~0,6 КБ: не на стеку; під timers_lock
+                memset(&rec, 0, sizeof rec);
+                rec.id = id;
+                rec.at = wall_at;
+                strlcpy(rec.label, label ? label : "", sizeof rec.label);
+                strlcpy(rec.announcement, announcement ? announcement : "", sizeof rec.announcement);
+                alarm_store_save(&rec);
                 cJSON_AddNumberToObject(res, "id", id);
                 describe_alarm(at, now, res);
             } else if (r == TIMERS_ERR_FULL) {
@@ -613,6 +627,43 @@ static void run_tool(const cmd_t *call)
 
 // ---------------------------------------------------------------- задачі
 
+// Будильники з NVS — у ядро, щойно відомий час (під timers_lock). Час у майбутньому — як були;
+// пропущений не давніше 30 хв — дзвонить одразу; давніший чи зіпсований — стерти.
+static void restore_alarms(uint32_t now)
+{
+    time_t wall = time(NULL);
+    for (int i = 0; i < pending_count; i++) {
+        const alarm_record_t *a = &pending_alarms[i];
+        int64_t in_s = (int64_t)a->at - (int64_t)wall;
+        timers_result_t r;
+        if (in_s > 86400) {
+            r = TIMERS_ERR_RANGE;
+        } else if (in_s < -86400) {
+            r = TIMERS_ERR_EXPIRED;   // давно: не рахуємо в мілісекундах, щоб не переповнити
+        } else {
+            r = timers_restore_alarm(&tmr, now, a->id, now + (uint32_t)(int32_t)(in_s * 1000), a->label,
+                                     a->announcement);
+        }
+        char hhmm[8];
+        struct tm tm;
+        time_t at = (time_t)a->at;
+        localtime_r(&at, &tm);
+        strftime(hhmm, sizeof hhmm, "%H:%M", &tm);
+        if (r == TIMERS_OK) {
+            ESP_LOGI(TAG, "Відновлено Будильник %d «%s» на %s%s", a->id, a->label, hhmm,
+                     in_s <= 0 ? ": пропущений, дзвонить одразу" : "");
+        } else {
+            ESP_LOGW(TAG, "Відкидаю Будильник %d «%s» на %s: %s", a->id, a->label, hhmm,
+                     r == TIMERS_ERR_EXPIRED ? "пропущений давніше 30 хв"
+                     : r == TIMERS_ERR_RANGE ? "далі ніж за 24 год"
+                     : r == TIMERS_ERR_FULL  ? "вже 5 Будильників"
+                                             : "id зайнятий");
+            alarm_store_erase(a->id);
+        }
+    }
+    pending_count = 0;
+}
+
 static void worker_task(void *arg)
 {
     cmd_t cmd;
@@ -644,6 +695,10 @@ static void worker_task(void *arg)
         if (ring_expect_done && !audio_is_playing()) {
             ring_expect_done = false;
             timers_handle(&tmr, TIMERS_EV_PLAYBACK_DONE, now_ms());
+        }
+        if (!alarms_restored && net_time_known()) {
+            alarms_restored = true;
+            restore_alarms(now_ms());
         }
         timers_tick(&tmr, now_ms());
         xSemaphoreGive(timers_lock);
@@ -809,6 +864,15 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     cmds = xQueueCreate(16, sizeof(cmd_t));
     synth_jobs = xQueueCreate(TIMERS_CAPACITY, sizeof(synth_job_t));
     timers_init(&tmr, on_timers_action, NULL);
+    // Будильники з NVS дочекаються часу з NTP, але їхні id зайняті вже зараз: Таймер, поставлений
+    // до синхронізації, не має забрати id Будильника.
+    pending_count = alarm_store_load(pending_alarms, TIMERS_MAX_ALARMS);
+    for (int i = 0; i < pending_count; i++) {
+        timers_reserve_ids(&tmr, pending_alarms[i].id);
+    }
+    if (pending_count > 0) {
+        ESP_LOGI(TAG, "У NVS %d Будильник(и): відновлю, щойно буде час", pending_count);
+    }
     motion_init(&mot);
     alexa_prompt = client->system_prompt;
     make_signal();

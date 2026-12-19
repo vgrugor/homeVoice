@@ -175,7 +175,7 @@ cd tools/llm-eval
 | Putting it together: the first working version | done: wake word → question → spoken reply, session memory between questions |
 | Timers: set, list and cancel by voice, ringing with a spoken announcement, countdown on screen | done (second slice) |
 | Motion jokes and quiet hours (23:00–08:00, NTP time) | done; the BOOT button stands in for the PIR sensor until it is wired |
-| Alarms: set by voice for a time of day, ring five times, shown on screen | in progress (fourth slice); surviving a reboot is next |
+| Alarms: set by voice for a time of day, ring five times, shown on screen, survive a reboot | done (fourth slice) |
 | Light sensor | next versions |
 
 ## Privacy

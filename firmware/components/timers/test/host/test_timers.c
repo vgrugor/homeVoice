@@ -521,6 +521,17 @@ static void restore_long_missed(void)
     EXPECT_INT(set(60, "чай", ""), 5);
 }
 
+static void reserved_ids_not_given_out(void)
+{
+    printf("id записів, що чекають відновлення, не роздаються новим\n");
+    start();
+    timers_reserve_ids(&t, 6);
+    EXPECT_INT(set(60, "чай", ""), 7);    // Таймер до NTP — не забирає id Будильника
+    timers_reserve_ids(&t, 3);            // менший — нічого не змінює
+    EXPECT_INT(set_alarm(HOUR_MS, "a", ""), 8);
+    EXPECT_INT(restore(6, (int32_t)HOUR_MS, "підйом", ""), TIMERS_OK);
+}
+
 static void restore_respects_limit(void)
 {
     printf("відновлення: не більше п'яти Будильників\n");
@@ -582,6 +593,7 @@ int main(void)
     restore_just_missed();
     restore_long_missed();
     restore_respects_limit();
+    reserved_ids_not_given_out();
     queue_never_overflows();
     printf("\n%d перевірок, %d не пройшло\n", checks, failures);
     return failures ? 1 : 0;

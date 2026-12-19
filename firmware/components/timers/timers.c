@@ -163,6 +163,11 @@ static void bump_next_id(timers_t *t, int id)
     }
 }
 
+void timers_reserve_ids(timers_t *t, int max_used)
+{
+    bump_next_id(t, max_used);
+}
+
 timers_result_t timers_restore_alarm(timers_t *t, uint32_t now, int id, uint32_t at,
                                      const char *label, const char *announcement)
 {

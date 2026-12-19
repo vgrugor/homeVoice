@@ -124,6 +124,9 @@ timers_result_t timers_set_alarm(timers_t *t, uint32_t now, uint32_t at, const c
 timers_result_t timers_restore_alarm(timers_t *t, uint32_t now, int id, uint32_t at,
                                      const char *label, const char *announcement);
 
+// Не роздавати id до max_used включно: на старті їх уже мають записи, що чекають відновлення.
+void timers_reserve_ids(timers_t *t, int max_used);
+
 typedef struct {
     int id;
     timers_kind_t kind;
