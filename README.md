@@ -1,6 +1,6 @@
 # HomeVoice
 
-A Ukrainian-speaking home voice assistant on an ESP32-S3. Say **"Alexa"**, ask a question, and it answers out loud in a friendly, slightly sarcastic female voice while a small screen shows what it is doing and how it feels. Later versions add timers, a joke when someone walks past, and a screen that dims at night. It needs no button and no server of your own.
+A Ukrainian-speaking home voice assistant on an ESP32-S3. Say **"Alexa"**, ask a question, and it answers out loud in a friendly, slightly sarcastic female voice while a small screen shows what it is doing and how it feels. Later versions add timers, alarms, the weather forecast, a joke when someone walks past, and a screen that dims at night. It needs no button and no server of your own.
 
 > **Status:** the hardware is on its way. The screen UI, the Gemini Live protocol core and the conversation state machine are written and tested on a computer; audio, wake word and Wi-Fi are waiting for the board. See [Project status](#project-status).
 
@@ -49,14 +49,17 @@ flowchart LR
     end
     esp <-->|"WebSocket: audio in,<br/>voice + function calls out"| gemini[Google Gemini Live]
     esp -->|24 kHz PCM| amp[MAX98357A + speaker]
+    esp -->|"HTTPS: forecast for home"| meteo[Open-Meteo]
     esp -->|SPI| lcd[ST7735S display]
 ```
 
 1. The board listens for the wake word **"Alexa"** on its own, without the internet.
 2. It says one of its pre-recorded cues (*«Слухаю»*, "I'm listening") and streams the microphone to **Gemini Live** over one WebSocket connection.
 3. Gemini decides when the person has finished, so the device says *«Почула»* ("Got it") and shows *thinking*.
-4. Gemini answers with a ready-made voice reply and, when needed, calls functions on the board: `show_emotion`, `show_text`, `set_timer`, `set_alarm`, `list_timers`, `cancel_timer`, `get_time`. The reply plays while it is still arriving.
+4. Gemini answers with a ready-made voice reply and, when needed, calls functions on the board: `show_emotion`, `show_text`, `set_timer`, `set_alarm`, `list_timers`, `cancel_timer`, `get_time`, `get_weather`. The reply plays while it is still arriving.
 5. The connection stays open as a **session** for about two minutes, so follow-up questions keep their context.
+
+For `get_weather` the board itself fetches the forecast for home (now, today, tomorrow and the day after) from [Open-Meteo](https://open-meteo.com), which is free and needs no key, and keeps it for 30 minutes. Gemini's own Google Search grounding is not an option: on the free tier, enabling it makes the server close every session with a quota error.
 
 Error cases have their own pre-recorded phrases: "didn't catch that", "no connection", and "I'm tired, try later" when the quota runs out. If the main model is overloaded before the person starts speaking, the device quietly switches to a fallback model with the same voice.
 
@@ -120,7 +123,7 @@ On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `
 You need [ESP-IDF v6.1.1](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/get-started/index.html) (installed with Espressif's EIM) and a Google Gemini API key from [AI Studio](https://aistudio.google.com/apikey).
 
 ```bash
-cp firmware/main/secrets.example.h firmware/main/secrets.h   # Wi-Fi and GEMINI_API_KEY; git-ignored
+cp firmware/main/secrets.example.h firmware/main/secrets.h   # Wi-Fi, GEMINI_API_KEY and home coordinates for the forecast; git-ignored
 source ~/.espressif/tools/activate_idf_v6.1.1.sh
 unset IDF_COMPONENT_LOCAL_STORAGE_URL    # lets the component manager download LVGL and cJSON
 cd firmware
@@ -148,13 +151,14 @@ The protocol core is tested by replaying real Gemini Live sessions; the state ma
 ```bash
 cd firmware/components/live/test/host && cmake -S . -B build && cmake --build build && ./build/test_live
 cd firmware/components/conversation/test/host && cmake -S . -B build && cmake --build build && ./build/test_conversation
+cd firmware/components/weather/test/host && cmake -S . -B build && cmake --build build && ./build/test_weather
 ```
 
 ### Trying the voice without hardware
 
 `tools/llm-eval/live_eval.py` sends recorded Ukrainian questions to Gemini Live exactly as the board will, and saves the spoken replies as WAV files. See [tools/llm-eval/README.md](tools/llm-eval/README.md).
 
-To talk to Alexa live, run `tools/llm-eval/chat.py`. You type a question, and she answers in text and out loud through the Mac speaker, with the same model, voice, system prompt and functions as the firmware. Timers and alarms are simulated, so setting, listing and cancelling them works across the conversation. The whole chat is one Session, so she remembers what was said. `/motion` simulates the motion sensor in its own short Session, as on the device, `/new` starts a new Session and `/exit` quits.
+To talk to Alexa live, run `tools/llm-eval/chat.py`. You type a question, and she answers in text and out loud through the Mac speaker, with the same model, voice, system prompt and functions as the firmware. Timers and alarms are simulated, so setting, listing and cancelling them works across the conversation. The weather forecast is a fixed made-up one, not the real weather. The whole chat is one Session, so she remembers what was said. `/motion` simulates the motion sensor in its own short Session, as on the device, `/new` starts a new Session and `/exit` quits.
 
 ```sh
 cd tools/llm-eval
@@ -176,11 +180,12 @@ cd tools/llm-eval
 | Timers: set, list and cancel by voice, ringing with a spoken announcement, countdown on screen | done (second slice) |
 | Motion jokes and quiet hours (23:00–08:00, NTP time) | done; the BOOT button stands in for the PIR sensor until it is wired |
 | Alarms: set by voice for a time of day, ring five times, shown on screen, survive a reboot | done (fourth slice) |
+| Weather: forecast for home from Open-Meteo for now, today, tomorrow and the day after, short summary on screen | done (fifth slice) |
 | Light sensor | next versions |
 
 ## Privacy
 
-On Google's free tier, the Gemini API may use submitted requests and responses, voice included, to improve Google's products, and human reviewers may read them. The paid tier does not. The project currently runs on the free tier, so don't say anything private near the device while it is listening. The API key is compiled into the firmware, so anyone with physical access to the board can extract it.
+On Google's free tier, the Gemini API may use submitted requests and responses, voice included, to improve Google's products, and human reviewers may read them. The paid tier does not. The project currently runs on the free tier, so don't say anything private near the device while it is listening. The API key is compiled into the firmware, so anyone with physical access to the board can extract it. For the forecast, the board sends the home coordinates from `secrets.h` to Open-Meteo, at most once every 30 minutes and only when someone asks about the weather; set them to your district rather than your door if that matters to you.
 
 ## Credits
 
