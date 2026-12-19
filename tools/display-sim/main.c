@@ -128,6 +128,10 @@ static int shots(const char *dir, const void *ttf, size_t ttf_size)
     ui_set_countdown("чай 04:59");
     advance(100);
     err |= save_ppm(dir, "timer-countdown");
+    // Будильник (четвертий зріз): найближчий показано часом доби, а не відліком.
+    ui_set_countdown("підйом 07:30");
+    advance(100);
+    err |= save_ppm(dir, "alarm-countdown");
     ui_show_ring("Пельмені");
     advance(100);
     err |= save_ppm(dir, "timer-ring");

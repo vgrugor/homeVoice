@@ -20,11 +20,11 @@ And three phases that show what the device is doing during a request (labels are
 | :---: | :---: | :---: |
 | <img src="docs/images/screens/phase-listening.png" width="200" alt="Listening: pulsing cyan frame"> | <img src="docs/images/screens/phase-thinking.png" width="200" alt="Thinking: three blinking dots"> | <img src="docs/images/screens/phase-speaking.png" width="200" alt="Speaking: moving mouth"> |
 
-Timers and short text (the model calls `set_timer` and `show_text`): a countdown of the nearest timer while idle, the timer's label while it rings, and a short note on top for about 10 s:
+Timers, alarms and short text (the model calls `set_timer`, `set_alarm` and `show_text`): while idle, the nearest timer or alarm, a timer as a countdown and an alarm as its time of day; the label while one rings; and a short note on top for about 10 s:
 
-| timer countdown | timer ringing | `show_text` |
-| :---: | :---: | :---: |
-| <img src="docs/images/screens/timer-countdown.png" width="200" alt="Idle face with a yellow countdown: чай 04:59"> | <img src="docs/images/screens/timer-ring.png" width="200" alt="Surprised face with the label Пельмені"> | <img src="docs/images/screens/show-text.png" width="200" alt="Speaking phase with 14 + 39 = 53 on top"> |
+| timer countdown | alarm | ringing | `show_text` |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/images/screens/timer-countdown.png" width="200" alt="Idle face with a yellow countdown: чай 04:59"> | <img src="docs/images/screens/alarm-countdown.png" width="200" alt="Idle face with the alarm time in yellow: підйом 07:30"> | <img src="docs/images/screens/timer-ring.png" width="200" alt="Surprised face with the label Пельмені"> | <img src="docs/images/screens/show-text.png" width="200" alt="Speaking phase with 14 + 39 = 53 on top"> |
 
 While a session is open (Alexa remembers the conversation), a thin cyan bar at the top shrinks over the 2 minutes until the device closes it:
 
@@ -55,7 +55,7 @@ flowchart LR
 1. The board listens for the wake word **"Alexa"** on its own, without the internet.
 2. It says one of its pre-recorded cues (*«Слухаю»*, "I'm listening") and streams the microphone to **Gemini Live** over one WebSocket connection.
 3. Gemini decides when the person has finished, so the device says *«Почула»* ("Got it") and shows *thinking*.
-4. Gemini answers with a ready-made voice reply and, when needed, calls functions on the board: `show_emotion`, `show_text`, `set_timer`, `list_timers`, `cancel_timer`. The reply plays while it is still arriving.
+4. Gemini answers with a ready-made voice reply and, when needed, calls functions on the board: `show_emotion`, `show_text`, `set_timer`, `set_alarm`, `list_timers`, `cancel_timer`, `get_time`. The reply plays while it is still arriving.
 5. The connection stays open as a **session** for about two minutes, so follow-up questions keep their context.
 
 Error cases have their own pre-recorded phrases: "didn't catch that", "no connection", and "I'm tired, try later" when the quota runs out. If the main model is overloaded before the person starts speaking, the device quietly switches to a fallback model with the same voice.
@@ -154,7 +154,7 @@ cd firmware/components/conversation/test/host && cmake -S . -B build && cmake --
 
 `tools/llm-eval/live_eval.py` sends recorded Ukrainian questions to Gemini Live exactly as the board will, and saves the spoken replies as WAV files. See [tools/llm-eval/README.md](tools/llm-eval/README.md).
 
-To talk to Alexa live, run `tools/llm-eval/chat.py`. You type a question, and she answers in text and out loud through the Mac speaker, with the same model, voice, system prompt and functions as the firmware. Timers are simulated, so setting, listing and cancelling them works across the conversation. The whole chat is one Session, so she remembers what was said. `/motion` simulates the motion sensor in its own short Session, as on the device, `/new` starts a new Session and `/exit` quits.
+To talk to Alexa live, run `tools/llm-eval/chat.py`. You type a question, and she answers in text and out loud through the Mac speaker, with the same model, voice, system prompt and functions as the firmware. Timers and alarms are simulated, so setting, listing and cancelling them works across the conversation. The whole chat is one Session, so she remembers what was said. `/motion` simulates the motion sensor in its own short Session, as on the device, `/new` starts a new Session and `/exit` quits.
 
 ```sh
 cd tools/llm-eval
@@ -175,6 +175,7 @@ cd tools/llm-eval
 | Putting it together: the first working version | done: wake word → question → spoken reply, session memory between questions |
 | Timers: set, list and cancel by voice, ringing with a spoken announcement, countdown on screen | done (second slice) |
 | Motion jokes and quiet hours (23:00–08:00, NTP time) | done; the BOOT button stands in for the PIR sensor until it is wired |
+| Alarms: set by voice for a time of day, ring five times, shown on screen | in progress (fourth slice); surviving a reboot is next |
 | Light sensor | next versions |
 
 ## Privacy

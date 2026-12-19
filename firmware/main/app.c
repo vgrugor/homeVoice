@@ -397,18 +397,26 @@ static time_t next_local(time_t now, int h, int m)
     return at;
 }
 
-// Момент годинника ядра → настінний час: «07:30» і «сьогодні» / «завтра».
-static void describe_alarm(uint32_t due, uint32_t now, cJSON *o)
+// Момент годинника ядра → настінний час «07:30». true — сьогодні, false — завтра.
+static bool alarm_clock(uint32_t due, uint32_t now, char hhmm[8])
 {
     time_t wall_now = time(NULL);
-    time_t at = wall_now + (time_t)((int32_t)(due - now) / 1000);
+    // Будильник завжди рівно на хвилину, а обидва годинники розходяться на секунду-дві:
+    // округлення до найближчої хвилини не дає «07:29» замість «07:30».
+    time_t at = wall_now + (time_t)((int32_t)(due - now) / 1000) + 30;
     struct tm a, n;
     localtime_r(&at, &a);
     localtime_r(&wall_now, &n);
-    char buf[8];
-    strftime(buf, sizeof buf, "%H:%M", &a);
-    cJSON_AddStringToObject(o, "at", buf);
-    cJSON_AddStringToObject(o, "day", a.tm_yday == n.tm_yday ? "сьогодні" : "завтра");
+    strftime(hhmm, 8, "%H:%M", &a);
+    return a.tm_yday == n.tm_yday;
+}
+
+static void describe_alarm(uint32_t due, uint32_t now, cJSON *o)
+{
+    char hhmm[8];
+    bool today = alarm_clock(due, now, hhmm);
+    cJSON_AddStringToObject(o, "at", hhmm);
+    cJSON_AddStringToObject(o, "day", today ? "сьогодні" : "завтра");
 }
 
 static char *timer_function(const char *name, const cJSON *args)
@@ -504,15 +512,21 @@ static char *time_function(void)
     return out;
 }
 
-// Відлік найближчого Таймера внизу екрана спокою: «чай 04:59» або «чай 1:04:59».
+// Найближче з Таймерів і Будильників унизу екрана спокою: Таймер — відлік («чай 04:59» або
+// «чай 1:04:59»), Будильник — час доби («підйом 07:30»).
 static void update_countdown(void)
 {
     static char shown[64];
     char text[64] = "";
-    timers_info_t info[TIMERS_MAX];
+    timers_info_t info[1];
     xSemaphoreTake(timers_lock, portMAX_DELAY);
-    int n = timers_list(&tmr, now_ms(), info, TIMERS_MAX);
-    if (n > 0) {
+    uint32_t now = now_ms();
+    int n = timers_list(&tmr, now, info, 1);
+    if (n > 0 && info[0].kind == TIMERS_KIND_ALARM) {
+        char hhmm[8];
+        alarm_clock(info[0].due, now, hhmm);
+        snprintf(text, sizeof text, "%s%s%s", info[0].label, info[0].label[0] ? " " : "", hhmm);
+    } else if (n > 0) {
         int s = info[0].remaining_seconds;
         if (s >= 3600) {
             snprintf(text, sizeof text, "%s %d:%02d:%02d", info[0].label, s / 3600, s / 60 % 60, s % 60);
