@@ -31,6 +31,7 @@
 #include "freertos/task.h"
 #include "live_client.h"
 #include "driver/gpio.h"
+#include "live_heap.h"
 #include "live_tts.h"
 #include "motion.h"
 #include "net.h"
@@ -332,6 +333,7 @@ static void on_live_event(void *ctx, const live_event_t *ev)
 {
     switch (ev->type) {
     case LIVE_EV_SETUP_DONE:
+        live_heap_mark("Сесія готова");
         if (wake_at) {
             ESP_LOGI(TAG, "Сесія готова через %lld мс після «Alexa»", (esp_timer_get_time() - wake_at) / 1000);
         }
@@ -362,6 +364,7 @@ static void on_live_event(void *ctx, const live_event_t *ev)
         break;
     }
     case LIVE_EV_REPLY_DONE:
+        live_heap_mark("Сесія: відповідь завершена");
         handle_simple(CONV_EV_REPLY_DONE);
         break;
     }
@@ -859,6 +862,7 @@ static void motion_task(void *arg)
 void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
 {
     ph = phrases;
+    live_heap_init();
     conv_lock = xSemaphoreCreateMutex();
     timers_lock = xSemaphoreCreateMutex();
     cmds = xQueueCreate(16, sizeof(cmd_t));

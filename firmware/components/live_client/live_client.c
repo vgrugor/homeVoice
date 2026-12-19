@@ -1,4 +1,5 @@
 #include "live_client.h"
+#include "live_heap.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,6 +80,7 @@ static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data
     esp_websocket_event_data_t *d = data;
     switch (id) {
     case WEBSOCKET_EVENT_CONNECTED: {
+        live_heap_mark("Сесія: TLS з'єднано");
         live_setup_t setup = {
             .model = model_name,
             .voice = cfg.voice,
