@@ -3,8 +3,8 @@
 
 Run from the ESP-IDF environment (it has pyserial):
 
-    python tools/voice-check/talk.py "Постав таймер на дві хвилини"
-    python tools/voice-check/talk.py --boot "Скільки зараз часу?" "Постав будильник на сьому"
+    python tools/voice-check/talk.py "Скільки зараз часу?"
+    python tools/voice-check/talk.py --boot "Покажи, що ти здивована" "Постав таймер на дві хвилини"
 
 Each request: Samantha says "Alexa", Lesya says the request, then the serial log is read for
 --wait seconds. The whole log goes to --log; the relevant lines are printed.
@@ -19,8 +19,8 @@ import serial
 
 PORT = "/dev/cu.usbmodem5CF91743071"
 KEEP = re.compile(
-    r"Почуто «Alexa»|Почула:|Функція|Каже:|Озвучено|Не вдалося|У NVS|Відновлено|Відкидаю|"
-    r"Дзвінок|Готова|Guru|^E \(|^W \("
+    r"Почуто «Alexa»|Почула:|Функція|  → |Каже:|Перший звук|Готова|Guru|^E \(|^W \(|"
+    r"Озвучено|Не вдалося|У NVS|Відновлено|Відкидаю|Дзвінок"  # Timers and Alarms
 )
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
