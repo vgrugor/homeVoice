@@ -37,3 +37,10 @@ CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
 CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=16
 CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64
 CONFIG_ESP_WIFI_RX_BA_WIN=16
+
+# AES — програмний. Апаратний AES на S3 працює лише через DMA і на кожен запис TLS бере з
+# внутрішньої DMA-пам'яті дескриптори й проміжні буфери (записи mbedTLS лежать у PSRAM).
+# Поки Сесія й озвучення стрімлять разом, буфери прийому Wi-Fi вичерпують цю пам'ять до ~1 КБ,
+# виділення не вдається («esp-aes: Failed to allocate memory»), і з'єднання рветься.
+# На 240 МГц програмний AES не повільніший (див. довідку MBEDTLS_HARDWARE_AES).
+# CONFIG_MBEDTLS_HARDWARE_AES is not set

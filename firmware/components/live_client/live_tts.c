@@ -13,6 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "live_core.h"
+#include "live_heap.h"
 
 static const char *TAG = "live_tts";
 
@@ -105,6 +106,7 @@ static void on_ws_event(void *arg, esp_event_base_t base, int32_t id, void *data
     esp_websocket_event_data_t *d = data;
     switch (id) {
     case WEBSOCKET_EVENT_CONNECTED: {
+        live_heap_mark("Озвучення: TLS з'єднано");
         char *msg = build_setup(t->cfg);
         if (msg) {
             esp_websocket_client_send_text(t->ws, msg, strlen(msg), pdMS_TO_TICKS(5000));
@@ -170,6 +172,7 @@ esp_err_t live_tts_say(const live_tts_config_t *cfg, const char *text, uint8_t *
         .network_timeout_ms = 10000,
         .disable_auto_reconnect = true,
     };
+    live_heap_mark("Озвучення: старт");
     int64_t t0 = esp_timer_get_time();
     t.ws = esp_websocket_client_init(&ws_cfg);
     free(url);
@@ -194,6 +197,7 @@ esp_err_t live_tts_say(const live_tts_config_t *cfg, const char *text, uint8_t *
         }
         esp_websocket_client_destroy(t.ws);
     }
+    live_heap_mark("Озвучення: кінець");
     free(t.rx);
     vEventGroupDelete(t.events);
     if (err == ESP_OK) {
