@@ -13,3 +13,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Board
+
+Flash, build or read the serial log of the ESP32-S3 board: follow `docs/agents/flashing.md` (environment, port, `app-flash` vs `flash`, log script, gotchas).
