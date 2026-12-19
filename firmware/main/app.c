@@ -158,7 +158,7 @@ static void on_timers_action(void *ctx, const timers_action_t *a)
     switch (a->type) {
     case TIMERS_ACT_SYNTHESIZE: {
         synth_job_t job = {.id = a->id};
-        strlcpy(job.text, a->text, sizeof job.text);
+        timers_copy_text(job.text, a->text, sizeof job.text);
         if (xQueueSend(synth_jobs, &job, 0) != pdTRUE) {
             timers_announcement_done(&tmr, a->id, false);
         }
@@ -451,8 +451,8 @@ static char *timer_function(const char *name, const cJSON *args)
                 memset(&rec, 0, sizeof rec);
                 rec.id = id;
                 rec.at = wall_at;
-                strlcpy(rec.label, label ? label : "", sizeof rec.label);
-                strlcpy(rec.announcement, announcement ? announcement : "", sizeof rec.announcement);
+                timers_copy_text(rec.label, label, sizeof rec.label);
+                timers_copy_text(rec.announcement, announcement, sizeof rec.announcement);
                 alarm_store_save(&rec);
                 cJSON_AddNumberToObject(res, "id", id);
                 describe_alarm(at, now, res);

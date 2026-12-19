@@ -101,6 +101,28 @@ static void end_ring(timers_t *t)
 
 // ---------------------------------------------------------------- команди
 
+void timers_copy_text(char *dst, const char *src, size_t size)
+{
+    if (size == 0) {
+        return;
+    }
+    size_t n = src ? strnlen(src, size - 1) : 0;
+    memcpy(dst, src ? src : "", n);
+    // Остання літера: назад від кінця до її першого байта (не 10xxxxxx), щонайбільше на 3.
+    size_t lead = n;
+    while (lead > 0 && n - lead < 4 && ((unsigned char)dst[lead - 1] & 0xC0) == 0x80) {
+        lead--;
+    }
+    if (lead > 0) {
+        unsigned char b = (unsigned char)dst[lead - 1];
+        size_t need = b < 0x80 ? 1 : (b & 0xE0) == 0xC0 ? 2 : (b & 0xF0) == 0xE0 ? 3 : (b & 0xF8) == 0xF0 ? 4 : 1;
+        if (n - (lead - 1) < need) {
+            n = lead - 1;   // байтів літери менше, ніж обіцяє її перший байт
+        }
+    }
+    dst[n] = 0;
+}
+
 // Заповнити запис і попросити озвучити Оголошення. Місце й id перевіряє той, хто викликає.
 static void fill(timers_t *t, timers_timer_t *tm, int id, timers_kind_t kind, uint32_t at,
                  const char *label, const char *announcement)
@@ -108,7 +130,7 @@ static void fill(timers_t *t, timers_timer_t *tm, int id, timers_kind_t kind, ui
     memset(tm, 0, sizeof *tm);
     tm->id = id;
     tm->kind = kind;
-    strncpy(tm->label, label ? label : "", sizeof tm->label - 1);
+    timers_copy_text(tm->label, label, sizeof tm->label);
     tm->due = at;
     bool has_text = announcement && announcement[0];
     tm->ann = has_text ? TIMERS_ANN_PENDING : TIMERS_ANN_FAILED;
