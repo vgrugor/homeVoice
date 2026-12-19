@@ -142,5 +142,88 @@
         "day"
       ]
     }
+  },
+  {
+    "name": "get_lights",
+    "behavior": "BLOCKING",
+    "description": "Стан світла надворі й справжня температура надворі з датчика: яскравість кожного ліхтаря у %, скільки хвилин до вимкнення за таймером, temperature_c.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "place": {
+          "type": "string",
+          "enum": [
+            "outdoor"
+          ],
+          "description": "Місце: поки лише outdoor — надворі."
+        }
+      },
+      "required": [
+        "place"
+      ]
+    }
+  },
+  {
+    "name": "set_light",
+    "behavior": "BLOCKING",
+    "description": "Яскравість ліхтарів надворі у %: 0 — вимкнути, 100 — на повну. Повертає новий стан.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "place": {
+          "type": "string",
+          "enum": [
+            "outdoor"
+          ],
+          "description": "Місце: поки лише outdoor — надворі."
+        },
+        "zone": {
+          "type": "string",
+          "enum": [
+            "all",
+            "front",
+            "middle",
+            "back"
+          ],
+          "description": "front — ліхтар над / біля / перед гаражем; middle — над / біля столу; back — біля турніка; all — усі ліхтарі надворі."
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "place",
+        "zone",
+        "level"
+      ]
+    }
+  },
+  {
+    "name": "set_light_timer",
+    "behavior": "BLOCKING",
+    "description": "Вимкнути все світло надворі через minutes хвилин (1–240); 0 скасовує таймер вимкнення світла. Не плутати з set_timer.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "place": {
+          "type": "string",
+          "enum": [
+            "outdoor"
+          ],
+          "description": "Місце: поки лише outdoor — надворі."
+        },
+        "minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 240
+        }
+      },
+      "required": [
+        "place",
+        "minutes"
+      ]
+    }
   }
 ]

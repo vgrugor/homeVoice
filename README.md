@@ -1,6 +1,6 @@
 # HomeVoice
 
-A Ukrainian-speaking home voice assistant on an ESP32-S3. Say **"Alexa"**, ask a question, and it answers out loud in a friendly, slightly sarcastic female voice while a small screen shows what it is doing and how it feels. Later versions add timers, alarms, the weather forecast, a joke when someone walks past, and a screen that dims at night. It needs no button and no server of your own.
+A Ukrainian-speaking home voice assistant on an ESP32-S3. Say **"Alexa"**, ask a question, and it answers out loud in a friendly, slightly sarcastic female voice while a small screen shows what it is doing and how it feels. Later versions add timers, alarms, the weather forecast, the outdoor lights, a joke when someone walks past, and a screen that dims at night. It needs no button and no server of your own.
 
 > **Status:** the hardware is on its way. The screen UI, the Gemini Live protocol core and the conversation state machine are written and tested on a computer; audio, wake word and Wi-Fi are waiting for the board. See [Project status](#project-status).
 
@@ -50,16 +50,19 @@ flowchart LR
     esp <-->|"WebSocket: audio in,<br/>voice + function calls out"| gemini[Google Gemini Live]
     esp -->|24 kHz PCM| amp[MAX98357A + speaker]
     esp -->|"HTTPS: forecast for home"| meteo[Open-Meteo]
+    esp -->|"HTTP, home network"| lights[Outdoor lights board]
     esp -->|SPI| lcd[ST7735S display]
 ```
 
 1. The board listens for the wake word **"Alexa"** on its own, without the internet.
 2. It says one of its pre-recorded cues (*«Слухаю»*, "I'm listening") and streams the microphone to **Gemini Live** over one WebSocket connection.
 3. Gemini decides when the person has finished, so the device says *«Почула»* ("Got it") and shows *thinking*.
-4. Gemini answers with a ready-made voice reply and, when needed, calls functions on the board: `show_emotion`, `show_text`, `set_timer`, `set_alarm`, `list_timers`, `cancel_timer`, `get_time`, `get_weather`. The reply plays while it is still arriving.
+4. Gemini answers with a ready-made voice reply and, when needed, calls functions on the board: `show_emotion`, `show_text`, `set_timer`, `set_alarm`, `list_timers`, `cancel_timer`, `get_time`, `get_weather`, `get_lights`, `set_light`, `set_light_timer`. The reply plays while it is still arriving.
 5. The connection stays open as a **session** for about two minutes, so follow-up questions keep their context.
 
 For `get_weather` the board itself fetches the forecast for home (now, today, tomorrow and the day after) from [Open-Meteo](https://open-meteo.com), which is free and needs no key, and keeps it for 30 minutes. Gemini's own Google Search grounding is not an option: on the free tier, enabling it makes the server close every session with a quota error.
+
+The outdoor lights are three lanterns (over the garage, over the table, by the pull-up bar) on a separate ESP8266 board running [TemperatureHttpClientAndLight](https://github.com/vgrugor/TemperatureHttpClientAndLight). For `get_lights`, `set_light` and `set_light_timer` the board makes a plain HTTP request to that board's API on the home network (`LIGHTS_OUTDOOR_URL` in `secrets.h`); the same board's sensor answers "how cold is it outside right now".
 
 Error cases have their own pre-recorded phrases: "didn't catch that", "no connection", and "I'm tired, try later" when the quota runs out. If the main model is overloaded before the person starts speaking, the device quietly switches to a fallback model with the same voice.
 

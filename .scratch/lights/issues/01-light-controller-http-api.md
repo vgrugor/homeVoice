@@ -1,6 +1,6 @@
 # HTTP API у прошивці освітлення
 
-Status: claimed
+Status: resolved
 Repo: [TemperatureHttpClientAndLight](https://github.com/vgrugor/TemperatureHttpClientAndLight)
 
 ## Що зробити
@@ -31,3 +31,5 @@ Repo: [TemperatureHttpClientAndLight](https://github.com/vgrugor/TemperatureHttp
 Відповідність Зон підтверджено підписами на сторінці плати: `slider3`/`front` — «Гараж», `slider4`/`middle` — «Стіл», `slider5`/`back` — «Турнік». Фізично ліхтарі під час перевірки ніхто не бачив.
 
 Не перевірено: що відкрита сторінка оновлює повзунки після запиту до API (WebSocket-клієнта під час перевірки не було).
+
+**2026-12-19:** WebSocket перевірено під час голосової перевірки задачі 03: слухач на `ws://192.168.1.202/ws` отримував новий стан після кожного запиту до API (рівні Зон, таймер 30 → 0). Усі пункти «Готово, коли» виконано.

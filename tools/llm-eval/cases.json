@@ -450,5 +450,141 @@
         "get_weather"
       ]
     }
+  },
+  {
+    "id": "light-half",
+    "utterance": "Увімкни світло на вулиці на половину",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_light",
+          "args_equal": {
+            "place": "outdoor",
+            "zone": "all",
+            "level": 50
+          }
+        }
+      ],
+      "forbid": [
+        "set_timer"
+      ]
+    }
+  },
+  {
+    "id": "light-garage-on",
+    "utterance": "Увімкни ліхтар над гаражем",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_light",
+          "args_equal": {
+            "place": "outdoor",
+            "zone": "front",
+            "level": 100
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "light-table-on",
+    "utterance": "Включи світло біля столу",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_light",
+          "args_equal": {
+            "place": "outdoor",
+            "zone": "middle",
+            "level": 100
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "light-bar-off",
+    "utterance": "Вимкни ліхтар біля турніка",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_light",
+          "args_equal": {
+            "place": "outdoor",
+            "zone": "back",
+            "level": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "light-timer",
+    "utterance": "Вимкни світло на вулиці через пів години",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_light_timer",
+          "args_equal": {
+            "place": "outdoor",
+            "minutes": 30
+          }
+        }
+      ],
+      "forbid": [
+        "set_timer",
+        "set_light"
+      ]
+    }
+  },
+  {
+    "id": "light-timer-cancel",
+    "note": "скасування таймера світла — minutes 0, а не cancel_timer",
+    "utterance": "Не вимикай світло надворі за таймером, скасуй це",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_light_timer",
+          "args_equal": {
+            "place": "outdoor",
+            "minutes": 0
+          }
+        }
+      ],
+      "forbid": [
+        "cancel_timer"
+      ]
+    }
+  },
+  {
+    "id": "outdoor-temperature",
+    "note": "справжній датчик: −3,4 °C в імітації",
+    "utterance": "Скільки зараз градусів надворі?",
+    "expect": {
+      "calls": [
+        {
+          "name": "get_lights",
+          "args_equal": {
+            "place": "outdoor"
+          }
+        }
+      ],
+      "reply_contains_any": [
+        "3",
+        "три"
+      ]
+    }
+  },
+  {
+    "id": "light-indoor-refuse",
+    "note": "шафа ще не підключена",
+    "utterance": "Увімкни світло в шафі",
+    "expect": {
+      "forbid": [
+        "set_light",
+        "get_lights",
+        "set_light_timer"
+      ]
+    }
   }
 ]

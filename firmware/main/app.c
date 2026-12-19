@@ -38,6 +38,8 @@
 #include "timers.h"
 #include "wakeword.h"
 #include "weather_fetch.h"
+#include "lights.h"
+#include "lights_fetch.h"
 
 static const char *TAG = "app";
 
@@ -617,6 +619,14 @@ static void run_tool(const cmd_t *call)
         static weather_forecast_t forecast;   // ~0,3 КБ: не на стеку; лише з worker
         bool ok = day >= 0 && weather_fetch_get(&forecast);
         char *res = weather_result(ok ? &forecast : NULL, day);
+        ESP_LOGI(TAG, "  → %s", res ? res : "(немає пам'яті)");
+        reply(call, res ? res : "{\"error\":\"немає пам'яті\"}");
+        cJSON_free(res);
+        return;
+    }
+    if (lights_is_function(call->name)) {
+        // Блокує worker до LIGHTS_TIMEOUT_MS: модель однаково чекає відповіді.
+        char *res = lights_fetch_call(call->name, call->args);
         ESP_LOGI(TAG, "  → %s", res ? res : "(немає пам'яті)");
         reply(call, res ? res : "{\"error\":\"немає пам'яті\"}");
         cJSON_free(res);

@@ -102,6 +102,11 @@ FAKE_WEATHER = [
      "precip_prob": 0, "precip_mm": 0, "wind_max": 3},
 ]
 
+# Світильник надворі — як lights_result у firmware/components/lights: усе вимкнено, −3,4 °C.
+FAKE_LIGHTS = {"levels": {"all": 0, "front": 0, "middle": 0, "back": 0},
+               "timer_remaining_min": None, "temperature_c": -3.4}
+LIGHT_ZONES = ("all", "front", "middle", "back")
+
 # Чоловічі форми, яких Alexa не має вживати про себе. Евристика, не вирок.
 MASCULINE_SELF = re.compile(
     r"\b(поставив|зробив|почув|скасував|зрозумів|встановив|знайшов|"
@@ -110,7 +115,7 @@ MASCULINE_SELF = re.compile(
     re.IGNORECASE,
 )
 # Те, що синтезатор зачитав би вголос, але не має: виклики функцій і ремарки.
-SPOKEN_TOOL = re.compile(r"\b(show_text|show_emotion|set_timer|set_alarm|list_timers|cancel_timer|get_time|get_weather)\b|\w+\(\{")
+SPOKEN_TOOL = re.compile(r"\b(show_text|show_emotion|set_timer|set_alarm|list_timers|cancel_timer|get_time|get_weather|get_lights|set_light|set_light_timer)\b|\w+\(\{")
 STAGE_DIRECTION = re.compile(r"\([^)]*\)")
 MARKDOWN = re.compile(r"(\*\*|__|^#|^\s*[-*] |`)", re.MULTILINE)
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
@@ -216,10 +221,43 @@ def fake_tool(name: str, args: dict) -> Any:
         if not isinstance(day, int) or isinstance(day, bool) or not 0 <= day <= 2:
             return {"error": "день від 0 до 2"}
         return FAKE_WEATHER[day]
+    if name in ("get_lights", "set_light", "set_light_timer"):
+        return fake_lights(name, args)
     if name == "cancel_timer":
         ok = any(t["id"] == args.get("id") for t in FAKE_TIMERS + FAKE_ALARMS)
         return {"result": "ok"} if ok else {"error": "немає таймера чи будильника з таким id"}
     return {"ok": True}
+
+
+def whole_arg(args: dict, key: str, top: int) -> Optional[int]:
+    v = args.get(key)
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or v != int(v) or not 0 <= v <= top:
+        return None
+    return int(v)
+
+
+def fake_lights(name: str, args: dict, state: Optional[dict] = None) -> dict:
+    """Те саме, що повертає плата через lights_fetch_call. state змінюється (chat.py тримає свій)."""
+    state = state if state is not None else json.loads(json.dumps(FAKE_LIGHTS))
+    if args.get("place") != "outdoor":
+        return {"error": "place — лише outdoor"}
+    if name == "set_light":
+        zone, level = args.get("zone"), whole_arg(args, "level", 100)
+        if zone not in LIGHT_ZONES:
+            return {"error": "zone — all, front, middle чи back"}
+        if level is None:
+            return {"error": "level — ціле від 0 до 100"}
+        levels = state["levels"]
+        for z in (("front", "middle", "back") if zone == "all" else (zone,)):
+            levels[z] = level
+        same = levels["front"] == levels["middle"] == levels["back"]
+        levels["all"] = levels["front"] if same else None
+    elif name == "set_light_timer":
+        minutes = whole_arg(args, "minutes", 240)
+        if minutes is None:
+            return {"error": "minutes — ціле від 0 до 240"}
+        state["timer_remaining_min"] = minutes or None
+    return json.loads(json.dumps(state))
 
 
 def strip_think(text: str) -> str:

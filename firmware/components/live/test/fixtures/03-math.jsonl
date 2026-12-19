@@ -1,65 +1,59 @@
-{"dir": "client", "msg": {"setup": {"model": "models/gemini-3.8-live", "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Zephyr"}}, "languageCode": "uk-UA"}}, "systemInstruction": {"parts": [{"text": "<system_prompt.md>"}]}, "tools": [{"functionDeclarations": [{"name": "show_emotion", "behavior": "NON_BLOCKING", "description": "Показати емоцію на екрані.", "parameters": {"type": "object", "properties": {"name": {"type": "string", "enum": ["neutral", "happy", "sad", "surprised", "thinking", "sleepy", "confused"]}}, "required": ["name"]}}, {"name": "show_text", "behavior": "NON_BLOCKING", "description": "Показати короткий текст на екрані 1,8 дюйма (до ~40 символів).", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}, {"name": "set_timer", "behavior": "BLOCKING", "description": "Поставити таймер на відносний час, від 1 с до 24 год.", "parameters": {"type": "object", "properties": {"seconds": {"type": "integer", "minimum": 1, "maximum": 86400}, "label": {"type": "string", "description": "Коротка мітка, напр. «пельмені»."}, "announcement": {"type": "string", "description": "Жартівлива фраза в одне речення, яку скажуть, коли таймер спливе."}}, "required": ["seconds", "label", "announcement"]}}, {"name": "list_timers", "behavior": "BLOCKING", "description": "Перелік активних таймерів і будильників."}, {"name": "set_alarm", "behavior": "BLOCKING", "description": "Поставити будильник на час доби (місцевий, Київ): найближчий такий момент — сьогодні або завтра.", "parameters": {"type": "object", "properties": {"time": {"type": "string", "description": "Час у форматі ГГ:ХХ, 24-годинний, напр. «07:30» чи «19:00»."}, "label": {"type": "string", "description": "Коротка мітка, напр. «підйом»."}, "announcement": {"type": "string", "description": "Жартівлива фраза в одне речення, яку скажуть, коли настане час."}}, "required": ["time", "label", "announcement"]}}, {"name": "cancel_timer", "behavior": "BLOCKING", "description": "Скасувати таймер або будильник за id з list_timers.", "parameters": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}}, {"name": "get_time", "behavior": "BLOCKING", "description": "Поточні місцевий час, дата й день тижня (Київ).", "parameters": {"type": "object", "properties": {}}}, {"name": "get_weather", "behavior": "BLOCKING", "description": "Прогноз погоди вдома: 0 — зараз і сьогодні, 1 — завтра, 2 — післязавтра. Інших міст і днів немає.", "parameters": {"type": "object", "properties": {"day": {"type": "integer", "minimum": 0, "maximum": 2}}, "required": ["day"]}}]}], "inputAudioTranscription": {}, "outputAudioTranscription": {}}}}
+{"dir": "client", "msg": {"setup": {"model": "models/gemini-3.8-live", "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Zephyr"}}, "languageCode": "uk-UA"}}, "systemInstruction": {"parts": [{"text": "<system_prompt.md>"}]}, "tools": [{"functionDeclarations": [{"name": "show_emotion", "behavior": "NON_BLOCKING", "description": "Показати емоцію на екрані.", "parameters": {"type": "object", "properties": {"name": {"type": "string", "enum": ["neutral", "happy", "sad", "surprised", "thinking", "sleepy", "confused"]}}, "required": ["name"]}}, {"name": "show_text", "behavior": "NON_BLOCKING", "description": "Показати короткий текст на екрані 1,8 дюйма (до ~40 символів).", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}, {"name": "set_timer", "behavior": "BLOCKING", "description": "Поставити таймер на відносний час, від 1 с до 24 год.", "parameters": {"type": "object", "properties": {"seconds": {"type": "integer", "minimum": 1, "maximum": 86400}, "label": {"type": "string", "description": "Коротка мітка, напр. «пельмені»."}, "announcement": {"type": "string", "description": "Жартівлива фраза в одне речення, яку скажуть, коли таймер спливе."}}, "required": ["seconds", "label", "announcement"]}}, {"name": "list_timers", "behavior": "BLOCKING", "description": "Перелік активних таймерів і будильників."}, {"name": "set_alarm", "behavior": "BLOCKING", "description": "Поставити будильник на час доби (місцевий, Київ): найближчий такий момент — сьогодні або завтра.", "parameters": {"type": "object", "properties": {"time": {"type": "string", "description": "Час у форматі ГГ:ХХ, 24-годинний, напр. «07:30» чи «19:00»."}, "label": {"type": "string", "description": "Коротка мітка, напр. «підйом»."}, "announcement": {"type": "string", "description": "Жартівлива фраза в одне речення, яку скажуть, коли настане час."}}, "required": ["time", "label", "announcement"]}}, {"name": "cancel_timer", "behavior": "BLOCKING", "description": "Скасувати таймер або будильник за id з list_timers.", "parameters": {"type": "object", "properties": {"id": {"type": "integer"}}, "required": ["id"]}}, {"name": "get_time", "behavior": "BLOCKING", "description": "Поточні місцевий час, дата й день тижня (Київ).", "parameters": {"type": "object", "properties": {}}}, {"name": "get_weather", "behavior": "BLOCKING", "description": "Прогноз погоди вдома: 0 — зараз і сьогодні, 1 — завтра, 2 — післязавтра. Інших міст і днів немає.", "parameters": {"type": "object", "properties": {"day": {"type": "integer", "minimum": 0, "maximum": 2}}, "required": ["day"]}}, {"name": "get_lights", "behavior": "BLOCKING", "description": "Стан світла надворі й справжня температура надворі з датчика: яскравість кожного ліхтаря у %, скільки хвилин до вимкнення за таймером, temperature_c.", "parameters": {"type": "object", "properties": {"place": {"type": "string", "enum": ["outdoor"], "description": "Місце: поки лише outdoor — надворі."}}, "required": ["place"]}}, {"name": "set_light", "behavior": "BLOCKING", "description": "Яскравість ліхтарів надворі у %: 0 — вимкнути, 100 — на повну. Повертає новий стан.", "parameters": {"type": "object", "properties": {"place": {"type": "string", "enum": ["outdoor"], "description": "Місце: поки лише outdoor — надворі."}, "zone": {"type": "string", "enum": ["all", "front", "middle", "back"], "description": "front — ліхтар над / біля / перед гаражем; middle — над / біля столу; back — біля турніка; all — усі ліхтарі надворі."}, "level": {"type": "integer", "minimum": 0, "maximum": 100}}, "required": ["place", "zone", "level"]}}, {"name": "set_light_timer", "behavior": "BLOCKING", "description": "Вимкнути все світло надворі через minutes хвилин (1–240); 0 скасовує таймер вимкнення світла. Не плутати з set_timer.", "parameters": {"type": "object", "properties": {"place": {"type": "string", "enum": ["outdoor"], "description": "Місце: поки лише outdoor — надворі."}, "minutes": {"type": "integer", "minimum": 0, "maximum": 240}}, "required": ["place", "minutes"]}}]}], "inputAudioTranscription": {}, "outputAudioTranscription": {}}}}
 {"dir": "server", "msg": {"setupComplete": {}}}
-{"dir": "server", "msg": {"sessionResumptionUpdate": {"newHandle": "55e53d58-3dc9-47a9-9673-ec996663abd8", "resumable": true}}}
+{"dir": "server", "msg": {"sessionResumptionUpdate": {"newHandle": "dc575b20-09eb-41ad-91c0-f75d7f345e9e", "resumable": true}}}
 {"dir": "server", "msg": {"voiceActivity": {"type": "ACTIVITY_START", "audioOffset": "0.240s"}}}
 {"dir": "server", "msg": {"serverContent": {"inputTranscription": {"text": "Скільки буде 17 * 23?"}}}}
 {"dir": "server", "msg": {"voiceActivity": {"type": "ACTIVITY_END", "audioOffset": "4.482562500s"}}}
 {"dir": "server", "msg": {}}
 {"dir": "server", "msg": {}}
-{"dir": "server", "msg": {}}
 {"dir": "server", "msg": {"serverContent": {}}}
-{"dir": "server", "msg": {"toolCall": {"functionCalls": [{"name": "show_text", "args": {"text": "391"}, "id": "call_12578816254913203063"}]}}}
-{"dir": "client", "msg": {"toolResponse": {"functionResponses": [{"id": "call_12578816254913203063", "name": "show_text", "response": {"result": {"ok": true}, "scheduling": "SILENT"}}]}}}
-{"dir": "server", "msg": {"serverContent": {"generationComplete": true}}}
-{"dir": "server", "msg": {"serverContent": {"turnComplete": true}, "usageMetadata": {"promptTokenCount": 6419, "responseTokenCount": 158, "totalTokenCount": 6698, "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 2619}, {"modality": "AUDIO", "tokenCount": 314}], "thoughtsTokenCount": 121}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "AAA=", "originalBytes": 2}}], "role": "model"}, "outputTranscription": {"text": "Це буде "}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "/f////z/4f8bAP3/3/8FAA0A3//w/wUA/f/U/x4A8P/T/xAA9P/4/+j/8v/+//X/", "originalBytes": 7680}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "UP6j+Yj1c/Kl8fTwbPAE8anwtvIR9hn8JAHSBKgIZwv+DhsUMRguG2oeJx/bH6ch", "originalBytes": 26880}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "H/p2/qUJafi56qgDHAVO/fX1IPujBJz+/vtE/BAB0PbLAGMHO/Hv+RQIfPyR9ygI", "originalBytes": 1920}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "mAHl9zcMI/ixAW7/BwJCAYX1Hg968ssGr/1NAHYDHfcaC3v2KAW//cX9GgXl/Ez/", "originalBytes": 19200}}], "role": "model"}, "outputTranscription": {"text": "триста дев'яносто"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "bgPdAkICJQJzARoB8wBMAJz/Kv99/o39xvyq+9H6VvqS+Q75+vf99j327/QN9Njy", "originalBytes": 15360}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "Avbi9CLzpPGb8J3wIvIo9FH2wPZk9iH2FvdG+uX8F/4C/jv+Yv9PAWoD0QQHBmAH", "originalBytes": 13440}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "NhZ4Gecchh6/HwEgQyLyIRohaCJSIF4fjR1+HOwcFhqTGA4WBBFVDrELVgnvBngF", "originalBytes": 24960}}], "role": "model"}, "outputTranscription": {"text": " один. Неймовірно,"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "5f/l/+T/4//k/+T/4//l/+T/5v/l/+X/5v/l/+X/5//l/+X/5//m/+X/5v/n/+X/", "originalBytes": 15360}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "pe476e3q0ecb87kBaA3JFIkVrBVwGxgfWyRLKtQuXjQjONE3PTbUM0M2lTmWOcM5", "originalBytes": 7680}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "IjJFNME4DDwJO1Y9njzNPKs62jjVNSw0xTLPMK0qbiQOHcsYHRZIFF0Tww1aCw0H", "originalBytes": 32640}}], "role": "model"}, "outputTranscription": {"text": " але ти знов"}}}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "HAEYAxYBcgBPAFz+mvzc+cz3z/SU8MLt4upa6L3lBeS+4Srgbd553bvbKtgM19PS", "originalBytes": 15360}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "D/Uh9d/yq/bo9f/7nfah9EH9APx0/HX1sv1qBhL7bPfjB0kFqvuIBLUHhwQWBYAI", "originalBytes": 19200}}], "role": "model"}, "outputTranscription": {"text": " доручаєш мені"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "NhE7CtAEaf9/+UD0n+6s6hHm5OCj2xHYztb81B7VzdSU1X7ag9794ynpju6R9aH6", "originalBytes": 21120}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "8//FAwMFiP3A+jf+YQCpAVIE2gFS/WL71vzc/4MDowFy/tD7OPoLAisJ/v9I9rYB", "originalBytes": 7680}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "VAnDCswKmgqkC+wLOQ3ADc8NQw7RDb4NaA3EDJoNlg2uDdUMsQupCj0KUArgCfYI", "originalBytes": 28800}}], "role": "model"}, "outputTranscription": {"text": " арифметику, наче"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "Fwk2CVMJ/ghQB30HDAnmCb8KEwywDHcMwwvGCo4J1wfcB48GQASlAqsDIgOWATMC", "originalBytes": 19200}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "3v/e/93/3P/b/9r/2v/c/9z/3P/a/9n/2//a/9r/2v/a/9v/2//Z/9v/2//b/9v/", "originalBytes": 21120}}], "role": "model"}, "outputTranscription": {"text": " твій мозок"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "gBadGEAYFhjJGMAXkBY0FjUU5RJOE7ASJREMERMSVBCLDnQM9gjHBxYIZgnUCHUG", "originalBytes": 17280}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "UyvgLQEx4zWeOZE68TgTNWUv6inbJIYgXhvRE/0KHQI5/En6E/nJ9UPx1+0r7dTv", "originalBytes": 28800}}], "role": "model"}, "outputTranscription": {"text": " потребує перерви."}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "PwF/AQQCDgIxAoICYAJxApECVQLQAW4BiwFeASMB8QBEAL//Yv8I/8H+CP51/cX8", "originalBytes": 17280}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "Y/1L/9IAAgE7AH/+Xv7z/zUAjwDeAIcAm/2N/E//eQGAAvH+cP1k/Gr94AD6AKP/", "originalBytes": 21120}}], "role": "model"}}}}
-{"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "2//U/8z/0P/L/8v/0//S/8n/1//W/9n/4P/h/97/2f/a/87/yP/Q/9P/0//U/9X/", "originalBytes": 11520}}], "role": "model"}}}}
+{"dir": "server", "msg": {"toolCall": {"functionCalls": [{"name": "show_text", "args": {"text": "391"}, "id": "call_4362290319321929844"}]}}}
+{"dir": "client", "msg": {"toolResponse": {"functionResponses": [{"id": "call_4362290319321929844", "name": "show_text", "response": {"result": {"ok": true}, "scheduling": "SILENT"}}]}}}
 {"dir": "server", "msg": {"serverContent": {"generationComplete": true}}}
 {"dir": "server", "msg": {}}
-{"dir": "server", "msg": {"serverContent": {"turnComplete": true}, "usageMetadata": {"promptTokenCount": 6493, "responseTokenCount": 570, "totalTokenCount": 7146, "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 2635}, {"modality": "AUDIO", "tokenCount": 314}], "responseTokensDetails": [{"modality": "AUDIO", "tokenCount": 211}], "thoughtsTokenCount": 83}}}
+{"dir": "server", "msg": {"serverContent": {"turnComplete": true}, "usageMetadata": {"promptTokenCount": 8235, "responseTokenCount": 123, "totalTokenCount": 8444, "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 3382}, {"modality": "AUDIO", "tokenCount": 314}], "thoughtsTokenCount": 86}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "AAA=", "originalBytes": 2}}], "role": "model"}, "outputTranscription": {"text": "Буде триста "}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "9f/x//f/8P/1/+//9v/z//H/8f/1//b/9//y//v/+v/p//D/8//2//r/8v/1//T/", "originalBytes": 5280}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "WPuI+5v6WvmV+RH5Rfnp+H/5A/kW+Yj56Pjk+Nn45Pec97r2EfWZ8zPyzfCV7zPu", "originalBytes": 7680}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "lQo4Aln79vbV8wjwNuqj4xzeqdph3MTfSOEF35nay9cA2MzbY+M46Wbv7PMm9nP5", "originalBytes": 7680}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "BRCXDQ0LcQTc+D/wVOc+3RHRZ8nhyi3JlsR1wA28Z7pFuBG25LY8tVuz87NVtFO4", "originalBytes": 9600}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "Xs4ozmHMzcrRwA2/VL0FwEXCdc6V2wDoyv6rFoAg+iemNHA3dzWKOZ45zS1SLDw9", "originalBytes": 5760}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "Lg/tGDwXSg8RGFYidimdLYU3Fjc5Nf5A3EBTPwM8bDqJNBs0tDZiNEI1uDCAJ9ce", "originalBytes": 19200}}], "role": "model"}, "outputTranscription": {"text": "дев'яносто один."}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "nA/IErQTkRZHGYccwR4uHT0athaXFm0WTRX6EggQlw3NC5IL0wrfCQUIqwYYBLAC", "originalBytes": 24960}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "/v/9//f//v/8//z/+v/7//n/+//8//f/+v/4//r/+f/5//r/9//5//v/+f/6//r/", "originalBytes": 3840}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "/v/9/wIA+//2/wIAAAD7//n/AAAAAPn//v8DAPr//v/7//j///8AAAAA+P8EAAAA", "originalBytes": 21120}}], "role": "model"}, "outputTranscription": {"text": " Неймовірно,"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "p/yl/MT8eP1C/PP7u/xv/BP80fvC/Of5avwr+jr6NfrL+vH7cvgg+1765/mN+ST4", "originalBytes": 19200}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "IAAcABMAEQANAAUAAgACAPj/+P/z//v//v8BAAsAAQAHABMADwATAAkACgADAAIA", "originalBytes": 7680}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "EgASABIAEwAQABMADwAPABQAEgARAA8AEgAQABAAEAAQABEAEgARAA8ADgARABEA", "originalBytes": 17280}}], "role": "model"}, "outputTranscription": {"text": " я порахувала це"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "+jHaLwgu9CogKL0kmiJoIaYdYRoFF3YSqw17CVUERP+Q+gL18e/Y6kPn6uO64bTg", "originalBytes": 19200}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "Qvs0+of4Jva087rz5vR298r5gPst/L39twDtAzQGIQfkBt4FpwX5Bc0FHgXdA4gC", "originalBytes": 11520}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "rPsUAoQGxwkGDDINfg9nD64PWxANEN8SShZhGJkYJBZzE/gPmA2IC3kHwgPiAIL/", "originalBytes": 19200}}], "role": "model"}, "outputTranscription": {"text": " швидше, ніж ти"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "wwTBAyADmQPVA9gDxgLHAvwBswGOA+QDgwM/AvUBgAFyAbwBXwEmAQcBCwGVADsA", "originalBytes": 19200}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "W/te+xb7afpK+tL52vki+kT5+/mg+b75Qvl5+ZD65vki+p76VvoJ+zv7XfuL/I38", "originalBytes": 28800}}], "role": "model"}, "outputTranscription": {"text": " встигла моргнути."}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "sOY+7GXt+e8l9TX0lfsA+zL/AAM3BJIJlwg1DkMOORLHFAcXXhoQGpkemxzAIH0e", "originalBytes": 17280}}], "role": "model"}}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"modelTurn": {"parts": [{"inlineData": {"mimeType": "audio/pcm;rate=24000", "data": "oAviDDoQPRPXFHcV1BTAEdwOQg0qC/oKdw08D1cOxAs3B7MBPv4u/Yr8Pvum+2L7", "originalBytes": 11520}}], "role": "model"}}}}
+{"dir": "server", "msg": {"serverContent": {"generationComplete": true}}}
+{"dir": "server", "msg": {}}
+{"dir": "server", "msg": {"serverContent": {"turnComplete": true}, "usageMetadata": {"promptTokenCount": 8309, "responseTokenCount": 407, "totalTokenCount": 8770, "promptTokensDetails": [{"modality": "TEXT", "tokenCount": 3398}, {"modality": "AUDIO", "tokenCount": 314}], "responseTokensDetails": [{"modality": "AUDIO", "tokenCount": 150}], "thoughtsTokenCount": 54}}}

@@ -4,7 +4,7 @@
 Та сама модель, голос, системна інструкція й функції, що й у прошивці. Замість
 мікрофона — текст із клавіатури, замість динаміка плати — динамік Mac (afplay).
 Таймери й будильники імітуються тут же, тож «постав», «які є», «скасуй» працюють узгоджено.
-Прогноз погоди — вигаданий (eval.FAKE_WEATHER), не справжній.
+Прогноз погоди — вигаданий (eval.FAKE_WEATHER), не справжній; Світильник надворі теж (eval.FAKE_LIGHTS).
 Це одна Сесія: Alexa пам'ятає попередні запитання, поки ти не вийдеш.
 
     .venv/bin/python chat.py
@@ -62,6 +62,7 @@ class Board:
         self.timers = {}
         self.alarms = {}
         self.next_id = 1
+        self.lights = json.loads(json.dumps(le.ev.FAKE_LIGHTS))   # світло пам'ятає зміни в Сесії
 
     def call(self, name: str, args: dict):
         if name == "set_alarm":
@@ -98,6 +99,8 @@ class Board:
             return le.ev.local_time()
         if name == "get_weather":
             return le.ev.fake_tool(name, args)   # вигаданий прогноз, а не справжній
+        if name in ("get_lights", "set_light", "set_light_timer"):
+            return le.ev.fake_lights(name, args, self.lights)   # вигаданий Світильник
         return {"ok": True}
 
     @staticmethod
