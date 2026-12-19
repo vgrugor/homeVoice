@@ -89,6 +89,9 @@ FAKE_TIMERS = [
     {"id": 1, "label": "пельмені", "remaining_seconds": 420},
     {"id": 2, "label": "чай", "remaining_seconds": 95},
 ]
+FAKE_ALARMS = [
+    {"id": 4, "label": "підйом", "at": "07:30", "day": "завтра"},
+]
 
 # Чоловічі форми, яких Alexa не має вживати про себе. Евристика, не вирок.
 MASCULINE_SELF = re.compile(
@@ -98,7 +101,7 @@ MASCULINE_SELF = re.compile(
     re.IGNORECASE,
 )
 # Те, що синтезатор зачитав би вголос, але не має: виклики функцій і ремарки.
-SPOKEN_TOOL = re.compile(r"\b(show_text|show_emotion|set_timer|list_timers|cancel_timer)\b|\w+\(\{")
+SPOKEN_TOOL = re.compile(r"\b(show_text|show_emotion|set_timer|set_alarm|list_timers|cancel_timer|get_time)\b|\w+\(\{")
 STAGE_DIRECTION = re.compile(r"\([^)]*\)")
 MARKDOWN = re.compile(r"(\*\*|__|^#|^\s*[-*] |`)", re.MULTILINE)
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
@@ -191,12 +194,17 @@ def fake_tool(name: str, args: dict) -> Any:
     if name == "get_time":
         return local_time()
     if name == "list_timers":
-        return {"timers": FAKE_TIMERS}
+        return {"timers": FAKE_TIMERS, "alarms": FAKE_ALARMS}
     if name == "set_timer":
-        return {"ok": True, "id": 3}
+        return {"id": 3}
+    if name == "set_alarm":
+        m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(args.get("time", "")).strip())
+        if not m or int(m[1]) > 23 or int(m[2]) > 59:
+            return {"error": "час у форматі ГГ:ХХ"}
+        return {"id": 5, "at": f"{int(m[1]):02d}:{m[2]}", "day": "завтра"}
     if name == "cancel_timer":
-        ok = any(t["id"] == args.get("id") for t in FAKE_TIMERS)
-        return {"ok": ok} if ok else {"ok": False, "error": "немає такого таймера"}
+        ok = any(t["id"] == args.get("id") for t in FAKE_TIMERS + FAKE_ALARMS)
+        return {"result": "ok"} if ok else {"error": "немає таймера чи будильника з таким id"}
     return {"ok": True}
 
 
@@ -301,6 +309,11 @@ def call_matches(spec: dict, name: str, args: dict) -> bool:
             return False
     for k, v in spec.get("args_contains", {}).items():
         if v.lower() not in str(args.get(k) or "").lower():
+            return False
+    # «7:30» і «07:30» — той самий час: плата приймає обидва
+    for k, v in spec.get("args_time", {}).items():
+        m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(args.get(k) or "").strip())
+        if not m or f"{int(m[1]):02d}:{m[2]}" != v:
             return False
     return True
 

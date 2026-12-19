@@ -3,7 +3,7 @@
 
 Та сама модель, голос, системна інструкція й функції, що й у прошивці. Замість
 мікрофона — текст із клавіатури, замість динаміка плати — динамік Mac (afplay).
-Таймери імітуються тут же, тож «постав», «які є», «скасуй» працюють узгоджено.
+Таймери й будильники імітуються тут же, тож «постав», «які є», «скасуй» працюють узгоджено.
 Це одна Сесія: Alexa пам'ятає попередні запитання, поки ти не вийдеш.
 
     .venv/bin/python chat.py
@@ -19,7 +19,9 @@
 import argparse
 import asyncio
 import base64
+import datetime as dt
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -35,28 +37,62 @@ HERE = Path(__file__).resolve().parent
 MOTION_EVENT = "[подія: рух]"
 
 
+def next_local(hhmm: str):
+    """«ГГ:ХХ» → найближчий такий момент місцевого часу (як на платі), або None."""
+    m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(hhmm or "").strip())
+    if not m or int(m[1]) > 23 or int(m[2]) > 59:
+        return None
+    now = dt.datetime.now().astimezone()
+    at = now.replace(hour=int(m[1]), minute=int(m[2]), second=0, microsecond=0)
+    if at <= now:
+        at += dt.timedelta(days=1)
+    return at
+
+
+def describe_alarm(at: dt.datetime) -> dict:
+    today = dt.datetime.now().astimezone().date()
+    return {"at": at.strftime("%H:%M"), "day": "сьогодні" if at.date() == today else "завтра"}
+
+
 class Board:
-    """Імітація плати: таймери, екран."""
+    """Імітація плати: таймери, будильники, екран. Відповіді — як у firmware/main/app.c."""
 
     def __init__(self):
         self.timers = {}
+        self.alarms = {}
         self.next_id = 1
 
     def call(self, name: str, args: dict):
+        if name == "set_alarm":
+            at = next_local(args.get("time"))
+            if at is None:
+                return {"error": "час у форматі ГГ:ХХ"}
+            if len(self.alarms) >= 5:
+                return {"error": "вже 5 будильників"}
+            aid = self.next_id
+            self.next_id += 1
+            self.alarms[aid] = {"label": args.get("label", ""), "at": at,
+                                "announcement": args.get("announcement", "")}
+            return {"id": aid, **describe_alarm(at)}
         if name == "set_timer":
             if len(self.timers) >= 5:
-                return {"ok": False, "error": "вже 5 таймерів"}
+                return {"error": "вже 5 таймерів"}
             tid = self.next_id
             self.next_id += 1
             self.timers[tid] = {"label": args.get("label", ""), "end": time.time() + float(args.get("seconds", 0)),
                                 "announcement": args.get("announcement", "")}
-            return {"ok": True, "id": tid}
+            return {"id": tid}
         if name == "list_timers":
             now = time.time()
-            return {"timers": [{"id": i, "label": t["label"], "seconds_left": max(0, round(t["end"] - now))}
-                               for i, t in self.timers.items()]}
+            return {"timers": [{"id": i, "label": t["label"], "remaining_seconds": max(0, round(t["end"] - now))}
+                               for i, t in sorted(self.timers.items(), key=lambda kv: kv[1]["end"])],
+                    "alarms": [{"id": i, "label": a["label"], **describe_alarm(a["at"])}
+                               for i, a in sorted(self.alarms.items(), key=lambda kv: kv[1]["at"])]}
         if name == "cancel_timer":
-            return {"ok": True} if self.timers.pop(args.get("id"), None) else {"ok": False, "error": "немає такого таймера"}
+            tid = args.get("id")
+            if self.timers.pop(tid, None) or self.alarms.pop(tid, None):
+                return {"result": "ok"}
+            return {"error": "немає таймера чи будильника з таким id"}
         if name == "get_time":
             return le.ev.local_time()
         return {"ok": True}
@@ -69,6 +105,9 @@ class Board:
             return f"[екран: {args.get('text')}]"
         if name == "set_timer":
             return (f"[таймер «{args.get('label')}» на {args.get('seconds')} с; "
+                    f"оголошення: «{args.get('announcement')}»]")
+        if name == "set_alarm":
+            return (f"[будильник «{args.get('label')}» на {args.get('time')}; "
                     f"оголошення: «{args.get('announcement')}»]")
         return f"[{name}({json.dumps(args, ensure_ascii=False)})]"
 

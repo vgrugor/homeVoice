@@ -71,12 +71,39 @@
   {
     "name": "list_timers",
     "behavior": "BLOCKING",
-    "description": "Перелік активних таймерів."
+    "description": "Перелік активних таймерів і будильників."
+  },
+  {
+    "name": "set_alarm",
+    "behavior": "BLOCKING",
+    "description": "Поставити будильник на час доби (місцевий, Київ): найближчий такий момент — сьогодні або завтра.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "time": {
+          "type": "string",
+          "description": "Час у форматі ГГ:ХХ, 24-годинний, напр. «07:30» чи «19:00»."
+        },
+        "label": {
+          "type": "string",
+          "description": "Коротка мітка, напр. «підйом»."
+        },
+        "announcement": {
+          "type": "string",
+          "description": "Жартівлива фраза в одне речення, яку скажуть, коли настане час."
+        }
+      },
+      "required": [
+        "time",
+        "label",
+        "announcement"
+      ]
+    }
   },
   {
     "name": "cancel_timer",
     "behavior": "BLOCKING",
-    "description": "Скасувати таймер за id з list_timers.",
+    "description": "Скасувати таймер або будильник за id з list_timers.",
     "parameters": {
       "type": "object",
       "properties": {

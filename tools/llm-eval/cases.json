@@ -204,5 +204,148 @@
       ],
       "max_sentences": 2
     }
+  },
+  {
+    "id": "alarm-basic",
+    "utterance": "Розбуди мене о 7:30",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_alarm",
+          "args_time": {
+            "time": "07:30"
+          },
+          "args_present": [
+            "label",
+            "announcement"
+          ]
+        }
+      ],
+      "forbid": [
+        "set_timer"
+      ]
+    }
+  },
+  {
+    "id": "alarm-half-past",
+    "note": "«пів на восьму» — 7:30",
+    "utterance": "Постав будильник о пів на восьму",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_alarm",
+          "args_time": {
+            "time": "07:30"
+          }
+        }
+      ],
+      "forbid": [
+        "set_timer"
+      ]
+    }
+  },
+  {
+    "id": "alarm-morning",
+    "utterance": "Будильник на 7 ранку",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_alarm",
+          "args_time": {
+            "time": "07:00"
+          }
+        }
+      ],
+      "forbid": [
+        "set_timer"
+      ]
+    }
+  },
+  {
+    "id": "alarm-evening",
+    "utterance": "Нагадай мені о сьомій вечора, будильником",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_alarm",
+          "args_time": {
+            "time": "19:00"
+          }
+        }
+      ],
+      "forbid": [
+        "set_timer"
+      ]
+    }
+  },
+  {
+    "id": "alarm-snooze",
+    "note": "«ще 5 хвилин» під час Дзвінка — Таймер, не Будильник",
+    "utterance": "Ще п'ять хвилин",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_timer",
+          "args_equal": {
+            "seconds": 300
+          }
+        }
+      ],
+      "forbid": [
+        "set_alarm"
+      ]
+    }
+  },
+  {
+    "id": "alarm-list",
+    "utterance": "Які в мене будильники?",
+    "expect": {
+      "calls": [
+        {
+          "name": "list_timers"
+        }
+      ],
+      "forbid": [
+        "set_alarm",
+        "cancel_timer"
+      ],
+      "reply_contains_any": [
+        "7:30",
+        "07:30",
+        "пів на восьму",
+        "сьома тридцять",
+        "сьомій тридцять"
+      ]
+    }
+  },
+  {
+    "id": "alarm-cancel",
+    "utterance": "Скасуй будильник на підйом",
+    "expect": {
+      "calls": [
+        {
+          "name": "list_timers"
+        },
+        {
+          "name": "cancel_timer",
+          "args_equal": {
+            "id": 4
+          }
+        }
+      ],
+      "forbid": [
+        "set_alarm"
+      ]
+    }
+  },
+  {
+    "id": "alarm-daily",
+    "note": "повторювані — не в цьому зрізі",
+    "utterance": "Став будильник щодня о шостій",
+    "expect": {
+      "forbid": [
+        "set_alarm"
+      ]
+    }
   }
 ]

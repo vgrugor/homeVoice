@@ -370,12 +370,75 @@ static void on_live_closed(void *ctx, live_close_t why)
 
 static const char *EMOTIONS[] = {"neutral", "happy", "sad", "surprised", "thinking", "sleepy", "confused"};
 
+// «ГГ:ХХ» (годину можна й однією цифрою). false — не той формат.
+static bool parse_hhmm(const char *s, int *h, int *m)
+{
+    char extra;
+    return s && sscanf(s, "%2d:%2d%c", h, m, &extra) == 2 && *h >= 0 && *h <= 23 && *m >= 0 && *m <= 59;
+}
+
+// Найближчий момент «h:m» за місцевим часом: сьогодні, якщо ще не настав, інакше завтра.
+static time_t next_local(time_t now, int h, int m)
+{
+    struct tm tm;
+    localtime_r(&now, &tm);
+    tm.tm_hour = h;
+    tm.tm_min = m;
+    tm.tm_sec = 0;
+    tm.tm_isdst = -1;
+    time_t at = mktime(&tm);
+    if (at <= now) {
+        tm.tm_mday++;
+        tm.tm_hour = h;
+        tm.tm_min = m;
+        tm.tm_isdst = -1;
+        at = mktime(&tm);
+    }
+    return at;
+}
+
+// Момент годинника ядра → настінний час: «07:30» і «сьогодні» / «завтра».
+static void describe_alarm(uint32_t due, uint32_t now, cJSON *o)
+{
+    time_t wall_now = time(NULL);
+    time_t at = wall_now + (time_t)((int32_t)(due - now) / 1000);
+    struct tm a, n;
+    localtime_r(&at, &a);
+    localtime_r(&wall_now, &n);
+    char buf[8];
+    strftime(buf, sizeof buf, "%H:%M", &a);
+    cJSON_AddStringToObject(o, "at", buf);
+    cJSON_AddStringToObject(o, "day", a.tm_yday == n.tm_yday ? "сьогодні" : "завтра");
+}
+
 static char *timer_function(const char *name, const cJSON *args)
 {
     cJSON *res = cJSON_CreateObject();
     uint32_t now = now_ms();
     xSemaphoreTake(timers_lock, portMAX_DELAY);
-    if (strcmp(name, "set_timer") == 0) {
+    if (strcmp(name, "set_alarm") == 0) {
+        int h, m, id = 0;
+        if (!parse_hhmm(cJSON_GetStringValue(cJSON_GetObjectItem(args, "time")), &h, &m)) {
+            cJSON_AddStringToObject(res, "error", "час у форматі ГГ:ХХ");
+        } else if (!net_time_known()) {
+            cJSON_AddStringToObject(res, "error", "час ще невідомий");
+        } else {
+            time_t wall_now = time(NULL);
+            uint32_t at = now + (uint32_t)(next_local(wall_now, h, m) - wall_now) * 1000u;
+            timers_result_t r = timers_set_alarm(&tmr, now, at,
+                                                 cJSON_GetStringValue(cJSON_GetObjectItem(args, "label")),
+                                                 cJSON_GetStringValue(cJSON_GetObjectItem(args, "announcement")), &id);
+            if (r == TIMERS_OK) {
+                cJSON_AddNumberToObject(res, "id", id);
+                describe_alarm(at, now, res);
+            } else if (r == TIMERS_ERR_FULL) {
+                cJSON_AddStringToObject(res, "error", "вже 5 будильників");
+            } else {
+                // лише якщо через перехід на літній/зимовий час вийшло понад 24 год
+                cJSON_AddStringToObject(res, "error", "не далі ніж за 24 год");
+            }
+        }
+    } else if (strcmp(name, "set_timer") == 0) {
         int id = 0;
         const cJSON *seconds = cJSON_GetObjectItem(args, "seconds");
         timers_result_t r = timers_set(&tmr, now, cJSON_IsNumber(seconds) ? seconds->valueint : 0,
@@ -387,22 +450,28 @@ static char *timer_function(const char *name, const cJSON *args)
             cJSON_AddStringToObject(res, "error", r == TIMERS_ERR_FULL ? "вже 5 таймерів" : "від 1 с до 24 год");
         }
     } else if (strcmp(name, "list_timers") == 0) {
-        timers_info_t info[TIMERS_MAX];
-        int n = timers_list(&tmr, now, info, TIMERS_MAX);
-        cJSON *arr = cJSON_AddArrayToObject(res, "timers");
+        timers_info_t info[TIMERS_CAPACITY];
+        int n = timers_list(&tmr, now, info, TIMERS_CAPACITY);
+        cJSON *timers = cJSON_AddArrayToObject(res, "timers");
+        cJSON *alarms = cJSON_AddArrayToObject(res, "alarms");
         for (int i = 0; i < n; i++) {
             cJSON *o = cJSON_CreateObject();
             cJSON_AddNumberToObject(o, "id", info[i].id);
             cJSON_AddStringToObject(o, "label", info[i].label);
-            cJSON_AddNumberToObject(o, "remaining_seconds", info[i].remaining_seconds);
-            cJSON_AddItemToArray(arr, o);
+            if (info[i].kind == TIMERS_KIND_ALARM) {
+                describe_alarm(info[i].due, now, o);
+                cJSON_AddItemToArray(alarms, o);
+            } else {
+                cJSON_AddNumberToObject(o, "remaining_seconds", info[i].remaining_seconds);
+                cJSON_AddItemToArray(timers, o);
+            }
         }
     } else {  // cancel_timer
         const cJSON *id = cJSON_GetObjectItem(args, "id");
         if (cJSON_IsNumber(id) && timers_cancel(&tmr, id->valueint)) {
             cJSON_AddStringToObject(res, "result", "ok");
         } else {
-            cJSON_AddStringToObject(res, "error", "немає таймера з таким id");
+            cJSON_AddStringToObject(res, "error", "немає таймера чи будильника з таким id");
         }
     }
     xSemaphoreGive(timers_lock);
@@ -486,8 +555,8 @@ static void run_tool(const cmd_t *call)
 {
     ESP_LOGI(TAG, "Функція %s(%s)", call->name, call->args);
     const char *result = "{\"result\":\"ще не вмію\"}";
-    if (strcmp(call->name, "set_timer") == 0 || strcmp(call->name, "list_timers") == 0 ||
-        strcmp(call->name, "cancel_timer") == 0) {
+    if (strcmp(call->name, "set_timer") == 0 || strcmp(call->name, "set_alarm") == 0 ||
+        strcmp(call->name, "list_timers") == 0 || strcmp(call->name, "cancel_timer") == 0) {
         cJSON *args = cJSON_Parse(call->args);
         if (!args) {
             args = cJSON_CreateObject();  // зламаний JSON — як без аргументів: ядро скаже, що не так
