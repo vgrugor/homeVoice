@@ -10,3 +10,7 @@
 #define WEATHER_LAT     "50.45"
 #define WEATHER_LON     "30.52"
 #define WEATHER_PLACE   "Київ"
+
+// Плата вуличного освітлення (TemperatureHttpClientAndLight з HTTP API), без / у кінці.
+// Без цього рядка get_lights / set_light / set_light_timer кажуть «світильник не налаштований».
+#define LIGHTS_OUTDOOR_URL "http://192.168.1.202"
