@@ -91,10 +91,11 @@
   </g>
 
   <!-- PIR -->
-  <rect x="650" y="276" width="210" height="76" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
-  <text x="660" y="294" font-weight="bold" fill="#111827">Motion sensor PIR AM312</text>
+  <rect x="650" y="276" width="210" height="94" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+  <text x="660" y="294" font-weight="bold" fill="#111827">Motion sensor PIR HC-SR501</text>
   <text x="660" y="314" fill="#111827">OUT</text>
-  <text x="660" y="340" fill="#4b5563">VCC → 3V3 · GND → GND</text>
+  <text x="660" y="340" fill="#4b5563">VCC → 5V · GND → GND</text>
+  <text x="660" y="358" fill="#4b5563">jumper: L · Time: minimum</text>
   <line x1="550" y1="310" x2="650" y2="310" stroke="#7c3aed" stroke-width="2"/>
 
   <!-- Light sensor -->

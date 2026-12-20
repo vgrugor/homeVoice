@@ -43,7 +43,7 @@ Board: ESP32-S3 N16R8, a YD-ESP32-S3 clone, on the Mac via the USB-C port labell
 
 - `idf.py reconfigure` and new dependencies download from the component registry: ask the person first.
 - `firmware/main/secrets.h` (Wi-Fi and the Gemini key) and `tools/llm-eval/.env` stay out of git, chat and logs you quote. Without `secrets.h` the build falls back to `secrets.example.h` and never joins a network.
-- BOOT (GPIO0) pressed while the board runs is the stand-in motion sensor; held during a reset it enters the bootloader.
+- BOOT (GPIO0) pressed while the board runs counts as motion, like the HC-SR501 sensor on GPIO14; held during a reset it enters the bootloader.
 
 ## Symptoms
 

@@ -77,7 +77,7 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | MAX98357A I2S amplifier | audio output |
 | Speaker, 8 Ω 0.5 W (volume is capped in firmware; a 2–3 W speaker would play louder) | voice |
 | 1.8" ST7735S SPI display, 128×160 | face, phases, short text |
-| AM312 PIR sensor | motion |
+| HC-SR501 PIR sensor | motion |
 | Photoresistor + 10 kΩ resistor | ambient light |
 | 470–1000 µF capacitor (amp power), USB-C data cable | |
 
@@ -95,13 +95,15 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | | GAIN | VIN (6 dB gain) |
 | Display ST7735S | SCK / SDA / CS / DC / RESET | GPIO12 / GPIO11 / GPIO10 / GPIO9 / GPIO8 |
 | | VCC / LED / GND | 5V (the module has its own 3.3 V regulator) / 3V3 / GND |
-| PIR AM312 | OUT | GPIO14 |
-| | VCC / GND | 3V3 / GND |
+| PIR HC-SR501 | OUT | GPIO14 |
+| | VCC / GND | 5V (it needs 4.5–20 V; 3V3 is not enough) / GND |
 | Light sensor | divider midpoint (3V3 → photoresistor → midpoint → 10 kΩ → GND) | GPIO1 (ADC1) |
+
+Set the HC-SR501 jumper to **L** and turn its **Time** potentiometer to the minimum. The firmware reacts when OUT goes from low to high, so while OUT stays high it misses new movement: in **H** mode every movement prolongs the signal, and at the maximum Time setting it lasts for minutes. Follow the pin labels on the sensor board (they may be under the lens), since the pin order varies, and give it about a minute to warm up after power-on.
 
 The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor across the amplifier's VIN and GND.
 
-On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `5V` pin is not powered from USB until the **IN-OUT** solder pads next to the connectors are bridged. Without that the amplifier stays silent. Once bridged, never feed the `5V` pin from another supply while USB is connected.
+On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `5V` pin is not powered from USB until the **IN-OUT** solder pads next to the connectors are bridged. Without that the amplifier stays silent and the motion sensor has no power. Once bridged, never feed the `5V` pin from another supply while USB is connected.
 
 ## Repository layout
 
@@ -181,7 +183,7 @@ cd tools/llm-eval
 | Wi-Fi and WebSocket to Gemini Live | works on the board in a test mode; needs a strong Wi-Fi signal |
 | Putting it together: the first working version | done: wake word → question → spoken reply, session memory between questions |
 | Timers: set, list and cancel by voice, ringing with a spoken announcement, countdown on screen | done (second slice) |
-| Motion jokes and quiet hours (23:00–08:00, NTP time) | done; the BOOT button stands in for the PIR sensor until it is wired |
+| Motion jokes and quiet hours (23:00–08:00, NTP time) | done, checked on the board with the HC-SR501; the BOOT button also counts as motion |
 | Alarms: set by voice for a time of day, ring five times, shown on screen, survive a reboot | done (fourth slice) |
 | Weather: forecast for home from Open-Meteo for now, today, tomorrow and the day after, short summary on screen | done (fifth slice) |
 | Light sensor | next versions |
