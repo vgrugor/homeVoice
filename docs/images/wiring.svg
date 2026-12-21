@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" font-family="Helvetica, Arial, sans-serif" font-size="13">
-  <title>HomeVoice wiring: ESP32-S3-DevKitC-1 N16R8 with microphone, amplifier, display, PIR and light sensor</title>
-  <rect width="900" height="640" fill="#ffffff"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 820" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>HomeVoice wiring: ESP32-S3-DevKitC-1 N16R8 with microphone, amplifier, display with backlight transistor, PIR and light sensor</title>
+  <rect width="900" height="820" fill="#ffffff"/>
   <text x="450" y="28" text-anchor="middle" font-size="17" font-weight="bold" fill="#111827">HomeVoice wiring</text>
 
   <!-- ESP32-S3 board -->
@@ -19,6 +19,7 @@
     <text x="540" y="164" text-anchor="end">GPIO10</text>
     <text x="540" y="184" text-anchor="end">GPIO9</text>
     <text x="540" y="204" text-anchor="end">GPIO8</text>
+    <text x="540" y="224" text-anchor="end">GPIO2</text>
     <text x="540" y="314" text-anchor="end">GPIO14</text>
     <text x="540" y="424" text-anchor="end">GPIO1</text>
   </g>
@@ -72,7 +73,7 @@
   <text x="186" y="412" fill="#4b5563">−</text>
 
   <!-- Display -->
-  <rect x="650" y="72" width="210" height="174" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <rect x="650" y="72" width="210" height="186" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
   <text x="660" y="94" font-weight="bold" fill="#111827">Display 1.8" ST7735S</text>
   <g fill="#111827">
     <text x="660" y="124">SCK</text>
@@ -80,8 +81,9 @@
     <text x="660" y="164">CS</text>
     <text x="660" y="184">DC (A0)</text>
     <text x="660" y="204">RESET</text>
+    <text x="660" y="224">LED (backlight +)</text>
   </g>
-  <text x="660" y="228" fill="#4b5563">VCC → 5V · LED → 3V3 · GND</text>
+  <text x="660" y="246" fill="#4b5563">VCC → 5V · GND → GND</text>
   <g stroke="#ea580c" stroke-width="2">
     <line x1="550" y1="120" x2="650" y2="120"/>
     <line x1="550" y1="140" x2="650" y2="140"/>
@@ -89,6 +91,10 @@
     <line x1="550" y1="180" x2="650" y2="180"/>
     <line x1="550" y1="200" x2="650" y2="200"/>
   </g>
+  <!-- Backlight transistor, in short; the full circuit is below -->
+  <line x1="550" y1="220" x2="650" y2="220" stroke="#be185d" stroke-width="2"/>
+  <rect x="582" y="210" width="36" height="20" rx="4" fill="#fdf2f8" stroke="#be185d" stroke-width="1.5"/>
+  <text x="600" y="224" text-anchor="middle" font-size="12" font-weight="bold" fill="#be185d">Q1</text>
 
   <!-- PIR -->
   <rect x="650" y="276" width="210" height="94" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
@@ -113,6 +119,41 @@
     <line x1="370" y1="560" x2="400" y2="560" stroke="#ea580c" stroke-width="3"/><text x="406" y="564">SPI (display)</text>
     <line x1="530" y1="560" x2="560" y2="560" stroke="#7c3aed" stroke-width="3"/><text x="566" y="564">digital in</text>
     <line x1="670" y1="560" x2="700" y2="560" stroke="#ca8a04" stroke-width="3"/><text x="706" y="564">analog in (ADC1)</text>
+    <line x1="60" y1="584" x2="90" y2="584" stroke="#be185d" stroke-width="3"/><text x="96" y="588">PWM out (backlight, through Q1)</text>
   </g>
-  <text x="450" y="604" text-anchor="middle" font-size="12" fill="#6b7280">The display pins match firmware/components/display. Use a USB-C cable that carries data.</text>
+  <!-- Backlight circuit -->
+  <rect x="40" y="606" width="820" height="170" rx="8" fill="#fdf2f8" stroke="#be185d" stroke-width="1.5"/>
+  <text x="50" y="628" font-weight="bold" fill="#111827">Q1: display backlight</text>
+  <g stroke="#be185d" stroke-width="2" fill="none">
+    <line x1="270" y1="640" x2="450" y2="640"/>
+    <line x1="350" y1="640" x2="350" y2="650"/>
+    <rect x="343" y="650" width="14" height="30" fill="#ffffff"/>
+    <line x1="350" y1="680" x2="350" y2="694"/>
+    <line x1="170" y1="694" x2="230" y2="694"/>
+    <rect x="230" y="687" width="40" height="14" fill="#ffffff"/>
+    <line x1="270" y1="694" x2="420" y2="694"/>
+    <line x1="420" y1="674" x2="420" y2="714" stroke-width="4"/>
+    <polyline points="420,686 450,668 450,640"/>
+    <polyline points="420,702 450,720 450,750 500,750"/>
+  </g>
+  <polygon points="425,683 434.8,681.8 430.6,674.9" fill="#be185d"/>
+  <g fill="#be185d"><circle cx="350" cy="640" r="3.5"/><circle cx="350" cy="694" r="3.5"/></g>
+  <g fill="#111827">
+    <text x="262" y="644" text-anchor="end">3V3</text>
+    <text x="162" y="698" text-anchor="end">GPIO2</text>
+    <text x="250" y="720" text-anchor="middle">R1 1 kΩ</text>
+    <text x="335" y="670" text-anchor="end">R2 10 kΩ</text>
+    <text x="508" y="754">display LED</text>
+  </g>
+  <g font-size="12" fill="#4b5563">
+    <text x="458" y="660">E</text><text x="406" y="710">B</text><text x="458" y="736">C</text>
+    <text x="610" y="640">Q1: PNP, 2N2907.</text>
+    <text x="610" y="658">Check its pinout in the datasheet.</text>
+    <text x="610" y="676">GPIO2 low = backlight on.</text>
+    <text x="610" y="700" font-weight="bold" fill="#be185d">Not on the breadboard yet:</text>
+    <text x="610" y="718">without Q1 connect LED → 3V3</text>
+    <text x="610" y="736">(always full brightness).</text>
+  </g>
+
+  <text x="450" y="800" text-anchor="middle" font-size="12" fill="#6b7280">The display pins match firmware/components/display. Use a USB-C cable that carries data.</text>
 </svg>

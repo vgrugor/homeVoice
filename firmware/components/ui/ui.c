@@ -45,6 +45,9 @@ static lv_obj_t *session_track, *session_bar;  // скільки лишилос�
 static int32_t session_px;    // ширина смужки; 0 — Сесії немає
 static lv_timer_t *note_timer;
 static bool face_mode;        // показано обличчя (спокій або емоція), а не Стан
+static bool idle_face;        // показано саме спокій
+static bool ring_pending;     // мітка Дзвінка чекає на Звернення й замінює спокій
+static bool asleep;           // Сон
 
 // ---------------------------------------------------------------- будова
 
@@ -259,6 +262,7 @@ static void reset(void)
     lv_label_set_text(label, "");
     lv_obj_set_hidden(ring_label, true);
     face_mode = false;
+    idle_face = false;
 }
 
 // Відлік видно лише на обличчі (спокій, емоція), не поверх Стану чи мітки Дзвінка.
@@ -307,9 +311,32 @@ static void show_label(const char *text, lv_color_t color)
     lv_obj_align(label, LV_ALIGN_BOTTOM_MID, 0, -6);
 }
 
+static void show_ring_face(void)
+{
+    ui_show_emotion(UI_EMOTION_SURPRISED);
+    lv_obj_set_hidden(ring_label, false);
+    update_countdown();
+}
+
 void ui_show_idle(void)
 {
-    ui_show_emotion(UI_EMOTION_NEUTRAL);
+    if (ring_pending) {
+        show_ring_face();
+        return;
+    }
+    ui_show_emotion(asleep ? UI_EMOTION_SLEEPY : UI_EMOTION_NEUTRAL);
+    idle_face = true;
+}
+
+void ui_set_asleep(bool on)
+{
+    if (on == asleep) {
+        return;
+    }
+    asleep = on;
+    if (idle_face || (on && face_mode && lv_obj_is_hidden(ring_label))) {
+        ui_show_idle();
+    }
 }
 
 void ui_show_emotion(ui_emotion_t emotion)
@@ -416,10 +443,14 @@ void ui_set_countdown(const char *text)
 
 void ui_show_ring(const char *timer_label)
 {
-    ui_show_emotion(UI_EMOTION_SURPRISED);
     lv_label_set_text(ring_label, timer_label && timer_label[0] ? timer_label : "Таймер");
-    lv_obj_set_hidden(ring_label, false);
-    update_countdown();
+    ring_pending = true;
+    show_ring_face();
+}
+
+void ui_clear_ring(void)
+{
+    ring_pending = false;
 }
 
 static void hide_note(lv_timer_t *t)

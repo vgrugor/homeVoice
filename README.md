@@ -78,7 +78,8 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | Speaker, 8 Ω 0.5 W (volume is capped in firmware; a 2–3 W speaker would play louder) | voice |
 | 1.8" ST7735S SPI display, 128×160 | face, phases, short text |
 | HC-SR501 PIR sensor | motion |
-| Photoresistor + 10 kΩ resistor | ambient light |
+| Photoresistor GL5528 + 10 kΩ resistor | ambient light |
+| PNP transistor 2N2907 + 1 kΩ and 10 kΩ resistors | screen brightness; **not on the breadboard yet, add when soldering the board** |
 | 470–1000 µF capacitor (amp power), USB-C data cable | |
 
 ### Wiring
@@ -94,12 +95,18 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | | VIN / GND | 5V / GND |
 | | GAIN | VIN (6 dB gain) |
 | Display ST7735S | SCK / SDA / CS / DC / RESET | GPIO12 / GPIO11 / GPIO10 / GPIO9 / GPIO8 |
-| | VCC / LED / GND | 5V (the module has its own 3.3 V regulator) / 3V3 / GND |
+| | VCC / GND | 5V (the module has its own 3.3 V regulator) / GND |
+| | LED | collector of the PNP transistor (see below); without the transistor, 3V3 |
+| Backlight transistor 2N2907 (PNP) | emitter | 3V3 |
+| | base | GPIO2 through 1 kΩ, and 3V3 through 10 kΩ |
+| | collector | display LED |
 | PIR HC-SR501 | OUT | GPIO14 |
 | | VCC / GND | 5V (it needs 4.5–20 V; 3V3 is not enough) / GND |
 | Light sensor | divider midpoint (3V3 → photoresistor → midpoint → 10 kΩ → GND) | GPIO1 (ADC1) |
 
 Set the HC-SR501 jumper to **L** and turn its **Time** potentiometer to the minimum. The firmware reacts when OUT goes from low to high, so while OUT stays high it misses new movement: in **H** mode every movement prolongs the signal, and at the maximum Time setting it lasts for minutes. Follow the pin labels on the sensor board (they may be under the lens), since the pin order varies, and give it about a minute to warm up after power-on.
+
+The transistor lets the firmware dim the screen in the dark: the LED pin is the plus of the backlight and may draw more current than a GPIO can safely give. A low level on GPIO2 turns the backlight on; the 10 kΩ resistor keeps it off until the firmware starts. Check the transistor's pinout in its datasheet, since it varies between manufacturers. An NPN transistor such as the 2N2222 does not fit this circuit. **The breadboard build has no transistor yet**: LED goes straight to 3V3 and the screen stays at full brightness. Never connect LED to 3V3 and to the transistor at the same time, or dimming will not work.
 
 The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor across the amplifier's VIN and GND.
 
@@ -156,6 +163,7 @@ The protocol core is tested by replaying real Gemini Live sessions; the state ma
 ```bash
 cd firmware/components/live/test/host && cmake -S . -B build && cmake --build build && ./build/test_live
 cd firmware/components/conversation/test/host && cmake -S . -B build && cmake --build build && ./build/test_conversation
+cd firmware/components/ambient/test/host && cmake -S . -B build && cmake --build build && ./build/test_ambient
 cd firmware/components/weather/test/host && cmake -S . -B build && cmake --build build && ./build/test_weather
 ```
 
@@ -186,7 +194,8 @@ cd tools/llm-eval
 | Motion jokes and quiet hours (23:00–08:00, NTP time) | done, checked on the board with the HC-SR501; the BOOT button also counts as motion |
 | Alarms: set by voice for a time of day, ring five times, shown on screen, survive a reboot | done (fourth slice) |
 | Weather: forecast for home from Open-Meteo for now, today, tomorrow and the day after, short summary on screen | done (fifth slice) |
-| Light sensor | next versions |
+| Light sensor: jokes at night while the light is on, a sleeping face in the dark | works on the board: sleeps in the dark, awake with a lamp on; night jokes not yet checked |
+| Screen brightness by room light | firmware done (PWM on GPIO2); needs a transistor in the backlight line, until then the screen stays at full brightness |
 
 ## Privacy
 

@@ -80,6 +80,27 @@ static void quiet_and_offline_silent(void)
     EXPECT(move(FREE), MOTION_NOTHING);
 }
 
+static void quiet_but_lit(void)
+{
+    printf("Тихі години при світлі — Жарт; решта правил без змін\n");
+    const motion_conditions_t night_lit = {.quiet = true, .lit = true, .online = true};
+    const motion_conditions_t night_dark = {.quiet = true, .online = true};
+    const motion_conditions_t day_lit = {.lit = true, .online = true};
+    start();
+    EXPECT(move((motion_conditions_t){.quiet = true, .lit = true}), MOTION_SILENT);   // без Wi-Fi
+    EXPECT(move((motion_conditions_t){.busy = true, .quiet = true, .lit = true, .online = true}),
+           MOTION_NOTHING);
+    EXPECT(move(night_dark), MOTION_SILENT);       // увійшли в темряві…
+    now += 5000;
+    EXPECT(move(night_lit), MOTION_JOKE);          // …і ввімкнули світло
+    motion_joke_done(&m, true, now);
+    now += MOTION_JOKE_INTERVAL_MS - 1;
+    EXPECT(move(night_lit), MOTION_NOTHING);       // 10 хв спільні для дня й ночі
+    EXPECT(move(day_lit), MOTION_NOTHING);
+    now += 1;
+    EXPECT(move(day_lit), MOTION_JOKE);
+}
+
 static void failure_retry(void)
 {
     printf("невдалий Жарт — наступна спроба через 1 хв, а не 10\n");
@@ -154,6 +175,7 @@ int main(void)
     interval_from_end_of_joke();
     busy_ignored();
     quiet_and_offline_silent();
+    quiet_but_lit();
     failure_retry();
     failure_after_success_keeps_interval();
     clock_wraps();

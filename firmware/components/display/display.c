@@ -4,6 +4,7 @@
 #include "display.h"
 
 #include "driver/gpio.h"
+#include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
 #include "esp_lcd_panel_io.h"
@@ -25,6 +26,13 @@ static const char *TAG = "display";
 #define PIN_CS    10
 #define PIN_DC    9
 #define PIN_RST   8
+#define PIN_BACKLIGHT 2   // база PNP-транзистора в плюсі підсвітки: низький рівень вмикає
+
+// ШІМ підсвітки: частота вища за чутну, щоб не свистіло в мікрофон.
+#define BACKLIGHT_HZ      25000
+#define BACKLIGHT_BITS    LEDC_TIMER_10_BIT
+#define BACKLIGHT_MAX     (1 << 10)
+#define BACKLIGHT_CHANNEL LEDC_CHANNEL_0
 
 #define LCD_HOST      SPI2_HOST
 #define LCD_PCLK_HZ   (20 * 1000 * 1000)
@@ -84,8 +92,30 @@ static void lvgl_task(void *arg)
     }
 }
 
+static esp_err_t backlight_init(void)
+{
+    ledc_timer_config_t timer = {
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .duty_resolution = BACKLIGHT_BITS,
+        .timer_num = LEDC_TIMER_0,
+        .freq_hz = BACKLIGHT_HZ,
+        .clk_cfg = LEDC_AUTO_CLK,
+    };
+    ESP_RETURN_ON_ERROR(ledc_timer_config(&timer), TAG, "таймер підсвітки");
+    ledc_channel_config_t channel = {
+        .gpio_num = PIN_BACKLIGHT,
+        .speed_mode = LEDC_LOW_SPEED_MODE,
+        .channel = BACKLIGHT_CHANNEL,
+        .timer_sel = LEDC_TIMER_0,
+        .duty = BACKLIGHT_MAX,
+        .flags.output_invert = 1,
+    };
+    return ledc_channel_config(&channel);
+}
+
 esp_err_t display_init(void)
 {
+    ESP_RETURN_ON_ERROR(backlight_init(), TAG, "підсвітка");
     spi_bus_config_t bus = {
         .sclk_io_num = PIN_SCK,
         .mosi_io_num = PIN_MOSI,
@@ -186,6 +216,13 @@ void display_show_ring(const char *timer_label)
     xSemaphoreGive(lvgl_lock);
 }
 
+void display_clear_ring(void)
+{
+    xSemaphoreTake(lvgl_lock, portMAX_DELAY);
+    ui_clear_ring();
+    xSemaphoreGive(lvgl_lock);
+}
+
 void display_show_text(const char *text)
 {
     xSemaphoreTake(lvgl_lock, portMAX_DELAY);
@@ -198,4 +235,17 @@ void display_set_session(int remaining_permille)
     xSemaphoreTake(lvgl_lock, portMAX_DELAY);
     ui_set_session(remaining_permille);
     xSemaphoreGive(lvgl_lock);
+}
+
+void display_set_asleep(bool asleep)
+{
+    xSemaphoreTake(lvgl_lock, portMAX_DELAY);
+    ui_set_asleep(asleep);
+    xSemaphoreGive(lvgl_lock);
+}
+
+void display_set_brightness(int permille)
+{
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, BACKLIGHT_CHANNEL, (uint32_t)(permille * BACKLIGHT_MAX / 1000));
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, BACKLIGHT_CHANNEL);
 }

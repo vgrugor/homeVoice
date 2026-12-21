@@ -17,7 +17,7 @@ motion_decision_t motion_on_movement(motion_t *m, const motion_conditions_t *c, 
     if (m->joking || c->busy) {
         return MOTION_NOTHING;
     }
-    if (c->quiet || !c->online) {
+    if ((c->quiet && !c->lit) || !c->online) {
         return MOTION_SILENT;
     }
     if (m->joked_before && before(now, m->last_joke_end + MOTION_JOKE_INTERVAL_MS)) {

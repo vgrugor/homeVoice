@@ -17,10 +17,14 @@
 #include <string.h>
 #include <time.h>
 
+#include "ambient.h"
 #include "audio.h"
 #include "cJSON.h"
 #include "conversation.h"
 #include "display.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
+#include "esp_adc/adc_oneshot.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_random.h"
@@ -117,6 +121,8 @@ static void make_signal(void)
 #define JOKE_MAX_MS 20000
 
 static motion_t mot;
+static volatile bool surprise_shown;  // здивоване обличчя на рух ще на екрані
+static volatile bool ring_label_shown; // мітка Дзвінка чекає на Звернення
 static const char *alexa_prompt;
 
 static void ring_play(const void *pcm, size_t len)
@@ -175,6 +181,7 @@ static void on_timers_action(void *ctx, const timers_action_t *a)
         break;
     case TIMERS_ACT_SHOW_RING:
         ESP_LOGI(TAG, "Дзвінок таймера «%s»", a->text);
+        ring_label_shown = true;
         display_show_ring(a->text);
         break;
     case TIMERS_ACT_PLAY_SIGNAL:
@@ -329,6 +336,8 @@ static void on_wake(void *ctx)
     wake_at = esp_timer_get_time();
     // Будь-яке Звернення зупиняє поточний Дзвінок таймера.
     xSemaphoreTake(timers_lock, portMAX_DELAY);
+    ring_label_shown = false;
+    display_clear_ring();
     timers_handle(&tmr, TIMERS_EV_UTTERANCE, now_ms());
     xSemaphoreGive(timers_lock);
     handle_simple(CONV_EV_WAKE_WORD);
@@ -840,6 +849,65 @@ static bool tell_joke(void)
     return ok;
 }
 
+// ---------------------------------------------------------------- Освітленість
+
+// Фоторезистор GL5528: 3V3 → GL5528 → GPIO1 → 10 кОм → GND.
+#define LIGHT_ADC_UNIT ADC_UNIT_1
+#define LIGHT_ADC_CHANNEL ADC_CHANNEL_0   // GPIO1
+
+static volatile bool room_lit;
+static volatile int light_mv;
+
+// Окремо від motion_task: та стоїть, поки звучить Жарт, і яскравість завмирала б.
+static void light_task(void *arg)
+{
+    adc_oneshot_unit_handle_t adc;
+    adc_cali_handle_t cali;
+    adc_oneshot_unit_init_cfg_t unit_cfg = {.unit_id = LIGHT_ADC_UNIT};
+    adc_oneshot_chan_cfg_t chan_cfg = {.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
+    adc_cali_curve_fitting_config_t cali_cfg = {
+        .unit_id = LIGHT_ADC_UNIT,
+        .chan = LIGHT_ADC_CHANNEL,
+        .atten = ADC_ATTEN_DB_12,
+        .bitwidth = ADC_BITWIDTH_DEFAULT,
+    };
+    if (adc_oneshot_new_unit(&unit_cfg, &adc) != ESP_OK ||
+        adc_oneshot_config_channel(adc, LIGHT_ADC_CHANNEL, &chan_cfg) != ESP_OK ||
+        adc_cali_create_scheme_curve_fitting(&cali_cfg, &cali) != ESP_OK) {
+        ESP_LOGE(TAG, "Датчик світла не запустився");
+        vTaskDelete(NULL);
+        return;
+    }
+    ambient_t amb;
+    ambient_init(&amb, now_ms());
+    bool asleep_shown = false;
+    int brightness_shown = amb.brightness;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(AMBIENT_SAMPLE_MS));
+        int mv;
+        if (adc_oneshot_get_calibrated_result(adc, cali, LIGHT_ADC_CHANNEL, &mv) != ESP_OK) {
+            continue;
+        }
+        bool was_lit = amb.lit;
+        ambient_sample(&amb, mv, device_busy(), now_ms());
+        light_mv = amb.mv;
+        room_lit = amb.lit;
+        if (amb.lit != was_lit) {
+            ESP_LOGI(TAG, "Освітленість: %s (%d мВ)", amb.lit ? "світло" : "темно", amb.mv);
+        }
+        if (amb.brightness != brightness_shown) {
+            brightness_shown = amb.brightness;
+            display_set_brightness(brightness_shown);
+        }
+        // Засинаючи, не перебивати здивоване обличчя: Сон почнеться після нього.
+        if (amb.asleep != asleep_shown && !(amb.asleep && surprise_shown)) {
+            asleep_shown = amb.asleep;
+            display_set_asleep(asleep_shown);
+            ESP_LOGI(TAG, "Сон: %s (%d мВ)", asleep_shown ? "заснула" : "прокинулася", amb.mv);
+        }
+    }
+}
+
 static void motion_task(void *arg)
 {
     gpio_config_t pins = {
@@ -865,6 +933,7 @@ static void motion_task(void *arg)
             if (!device_busy()) {
                 display_show_idle();
             }
+            surprise_shown = false;
         }
         if (!moved) {
             continue;
@@ -873,10 +942,12 @@ static void motion_task(void *arg)
         motion_conditions_t c = {
             .busy = device_busy(),
             .quiet = minute < 0 || motion_is_quiet(minute, QUIET_START_MIN, QUIET_END_MIN),
+            .lit = room_lit,
             .online = net_connected(),
         };
         motion_decision_t d = motion_on_movement(&mot, &c, now_ms());
-        ESP_LOGI(TAG, "Рух (%s): %s", pir ? "датчик" : "кнопка",
+        ESP_LOGI(TAG, "Рух (%s), %s (%d мВ): %s", pir ? "датчик" : "кнопка",
+                 c.lit ? "світло" : "темно", light_mv,
                  d == MOTION_JOKE ? "Жарт" : d == MOTION_SILENT ? "емоція без звуку" : "нічого");
         if (d == MOTION_JOKE) {
             bool ok = tell_joke();
@@ -885,7 +956,8 @@ static void motion_task(void *arg)
                 d = MOTION_SILENT;
             }
         }
-        if (d == MOTION_SILENT) {
+        if (d == MOTION_SILENT && !ring_label_shown) {  // мітку Дзвінка не перекривати
+            surprise_shown = true;
             display_show_emotion(UI_EMOTION_SURPRISED);
             silent_until = now_ms() + MOTION_SILENT_MS;
         }
@@ -941,5 +1013,6 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     xTaskCreate(mic_task, "mic_up", 4096, NULL, 6, NULL);
     xTaskCreate(synth_task, "synth", 6144, NULL, 4, NULL);
     xTaskCreate(motion_task, "motion", 6144, NULL, 4, NULL);
+    xTaskCreate(light_task, "light", 4096, NULL, 3, NULL);
     ESP_LOGI(TAG, "Готова. Скажи «Alexa»");
 }

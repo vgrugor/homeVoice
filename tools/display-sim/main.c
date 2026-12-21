@@ -135,7 +135,26 @@ static int shots(const char *dir, const void *ttf, size_t ttf_size)
     ui_show_ring("Пельмені");
     advance(100);
     err |= save_ppm(dir, "timer-ring");
+    // Сон (сьомий зріз): Дзвінок він не перебиває, а спокій після нього — сонний.
+    ui_set_asleep(true);
+    advance(100);
+    err |= save_ppm(dir, "asleep-ring");
+    // Жарт на рух мітку не стирає: вона повертається, доки не було Звернення.
+    ui_show_phase(UI_PHASE_SPEAKING);
+    advance(100);
+    ui_show_idle();
+    advance(100);
+    err |= save_ppm(dir, "ring-after-joke");
+    ui_clear_ring();
+    ui_show_idle();
+    advance(100);
+    err |= save_ppm(dir, "asleep-countdown");
     ui_set_countdown(NULL);
+    advance(100);
+    err |= save_ppm(dir, "asleep");
+    ui_set_asleep(false);
+    advance(100);
+    err |= save_ppm(dir, "awake");
     ui_show_phase(UI_PHASE_SPEAKING);
     ui_show_text("14 + 39 = 53");
     advance(160);
