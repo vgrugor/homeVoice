@@ -126,6 +126,8 @@ static motion_t mot;
 static volatile bool surprise_shown;  // здивоване обличчя на рух ще на екрані
 static volatile bool ring_label_shown; // мітка Дзвінка чекає на Звернення
 static const char *alexa_prompt;
+static SemaphoreHandle_t speak_lock;   // Жарт або Повідомлення про Мережу: щось одне за раз
+static volatile bool notice_playing;   // звучить Повідомлення
 
 static void ring_play(const void *pcm, size_t len)
 {
@@ -824,9 +826,24 @@ static void joke_audio(void *ctx, const uint8_t *pcm, size_t len)
     audio_play(pcm, len, portMAX_DELAY);
 }
 
+// Пристрій сам договорив. Якщо поки звучало, почалося Звернення, екран і Дзвінки веде воно.
+static void done_speaking(bool spoke)
+{
+    xSemaphoreTake(conv_lock, portMAX_DELAY);
+    bool idle = conv.state == CONV_IDLE;
+    xSemaphoreGive(conv_lock);
+    if (idle) {
+        if (spoke) {
+            display_show_idle();
+        }
+        timers_event(TIMERS_EV_IDLE);
+    }
+}
+
 // Жарт на рух окремим коротким з'єднанням; звук грає, щойно надходить. true — прозвучав.
 static bool tell_joke(void)
 {
+    xSemaphoreTake(speak_lock, portMAX_DELAY);
     timers_event(TIMERS_EV_BUSY);  // Дзвінок, що спливе зараз, дочекається кінця Жарту
     bool started = false;
     live_tts_config_t cfg = tts_cfg;
@@ -841,13 +858,8 @@ static bool tell_joke(void)
     audio_play_wait(pdMS_TO_TICKS(JOKE_MAX_MS));
     ESP_LOGI(TAG, "Жарт на рух: %s, %u мс звуку, усього %lld мс", ok ? "прозвучав" : "не вдався",
              (unsigned)(len / 48), (esp_timer_get_time() - t0) / 1000);
-    xSemaphoreTake(conv_lock, portMAX_DELAY);
-    bool idle = conv.state == CONV_IDLE;
-    xSemaphoreGive(conv_lock);
-    if (idle) {  // якщо поки звучав Жарт, почалося Звернення, екран і Дзвінки веде воно
-        display_show_idle();
-        timers_event(TIMERS_EV_IDLE);
-    }
+    done_speaking(true);
+    xSemaphoreGive(speak_lock);
     return ok;
 }
 
@@ -916,7 +928,13 @@ static void light_task(void *arg)
 // Мережа є. Внутрішня підтяжка до GND: без датчика рівень теж низький, і значка немає.
 #define POWER_GPIO 13
 
-static power_t pwr;
+// Повідомлення: до стількох мс на з'єднання і стільки ж на саму фразу. Зазвичай разом 8–12 с;
+// з межею 12 с замість Gemini часом звучала Заготовлена фраза.
+#define NOTICE_TIMEOUT_MS 20000
+#define NOTICE_MAX_MS 15000
+
+static power_t pwr;                    // під power_lock
+static SemaphoreHandle_t power_lock;
 
 static void log_outage(const char *what, const power_record_t *r)
 {
@@ -946,7 +964,9 @@ static void power_task(void *arg)
     if (has_saved) {
         log_outage("Відключення в NVS", &saved);
     }
+    xSemaphoreTake(power_lock, portMAX_DELAY);
     power_init(&pwr, has_saved ? &saved : NULL);
+    xSemaphoreGive(power_lock);
     bool mains_shown = true, outage_logged = pwr.outage;
     for (;;) {
         int minute = net_local_minute();
@@ -956,7 +976,9 @@ static void power_task(void *arg)
             .quiet = minute >= 0 && motion_is_quiet(minute, QUIET_START_MIN, QUIET_END_MIN),
             .wall = net_time_known() ? (int64_t)time(NULL) : 0,
         };
+        xSemaphoreTake(power_lock, portMAX_DELAY);
         bool changed = power_sample(&pwr, &in, now_ms());
+        xSemaphoreGive(power_lock);   // далі лише читання, а змінює pwr тільки ця задача
         if (pwr.mains != mains_shown) {
             mains_shown = pwr.mains;
             display_set_on_battery(!mains_shown);
@@ -970,6 +992,104 @@ static void power_task(void *arg)
             log_outage("Відключення записано", &pwr.record);
         }
         vTaskDelay(pdMS_TO_TICKS(POWER_SAMPLE_MS));
+    }
+}
+
+typedef struct {
+    unsigned id;       // про яку зміну Мережі
+    const void *pcm;   // NULL — ще не готове
+    size_t len;
+    uint8_t *own;      // пам'ять згенерованої фрази; NULL — Заготовлена
+} notice_t;
+
+static void drop_notice(notice_t *n)
+{
+    free(n->own);
+    *n = (notice_t){0};
+}
+
+// Фразу пише Gemini; без зв'язку чи після помилки — Заготовлена. Звук збирається цілком, щоб збій
+// посеред з'єднання не обірвав фразу.
+static notice_t prepare_notice(power_notice_t kind, unsigned id, int64_t lasted)
+{
+    notice_t n = {.id = id};
+    char text[128] = "[подія: світло вимкнули]";
+    if (kind == POWER_NOTICE_ON) {
+        strlcpy(text, "[подія: світло повернулося]", sizeof text);
+        if (lasted >= 0) {
+            char lasted_text[POWER_DURATION_LEN];
+            power_duration_text(lasted, lasted_text, sizeof lasted_text);
+            snprintf(text, sizeof text, "[подія: світло повернулося, не було %s]", lasted_text);
+        }
+    }
+    ESP_LOGI(TAG, "Готую Повідомлення про Мережу: %s", text);
+    if (net_connected()) {
+        live_tts_config_t cfg = tts_cfg;
+        cfg.system_prompt = alexa_prompt;
+        cfg.max_ms = NOTICE_MAX_MS;
+        cfg.timeout_ms = NOTICE_TIMEOUT_MS;
+        if (live_tts_say(&cfg, text, &n.own, &n.len) == ESP_OK) {
+            n.pcm = n.own;
+            return n;
+        }
+        n.own = NULL;
+    }
+    const pcm_clip_t *clip = kind == POWER_NOTICE_OFF ? &ph->power_off : &ph->power_on;
+    n.pcm = clip->pcm;
+    n.len = clip->len;
+    return n;
+}
+
+// true — прозвучало. false — саме зараз не можна: зайнято або Мережа щойно змінилася.
+static bool say_notice(const notice_t *n)
+{
+    xSemaphoreTake(speak_lock, portMAX_DELAY);
+    timers_event(TIMERS_EV_BUSY);   // спершу це, щоб Дзвінок не почався після перевірки
+    bool ok = false;
+    if (!device_busy() && !mot.joking) {
+        notice_playing = true;
+        xSemaphoreTake(power_lock, portMAX_DELAY);
+        ok = power_notice_start(&pwr, n->id);
+        xSemaphoreGive(power_lock);
+    }
+    if (ok) {
+        ESP_LOGI(TAG, "Повідомлення про Мережу: %s, %u мс", n->own ? "від Gemini" : "Заготовлена фраза",
+                 (unsigned)(n->len / 48));
+        display_show_phase(UI_PHASE_SPEAKING);
+        audio_play(n->pcm, n->len, portMAX_DELAY);
+        audio_play_wait(pdMS_TO_TICKS(NOTICE_MAX_MS));
+    }
+    notice_playing = false;
+    done_speaking(ok);
+    xSemaphoreGive(speak_lock);
+    return ok;
+}
+
+// Окремо від power_task: генерація триває до 40 с, а відліки датчика не мають зупинятися.
+static void notice_task(void *arg)
+{
+    notice_t ready = {0};
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(POWER_SAMPLE_MS));
+        xSemaphoreTake(power_lock, portMAX_DELAY);
+        power_notice_t kind = power_notice(&pwr);
+        unsigned id = pwr.notice_id;
+        bool waiting = power_notice_waiting(&pwr);
+        int64_t lasted = power_last_seconds(&pwr);
+        xSemaphoreGive(power_lock);
+
+        if (ready.pcm && (ready.id != id || !waiting)) {
+            ESP_LOGI(TAG, "Повідомлення про Мережу вже не потрібне");
+            drop_notice(&ready);
+        }
+        if (kind == POWER_NOTICE_NONE) {
+            continue;
+        }
+        if (!ready.pcm) {
+            ready = prepare_notice(kind, id, lasted);   // за цей час усе могло змінитися: на нове коло
+        } else if (say_notice(&ready)) {
+            drop_notice(&ready);
+        }
     }
 }
 
@@ -995,7 +1115,7 @@ static void motion_task(void *arg)
 
         if (silent_until && (int32_t)(now_ms() - silent_until) >= 0) {
             silent_until = 0;
-            if (!device_busy()) {
+            if (!device_busy() && !notice_playing) {
                 display_show_idle();
             }
             surprise_shown = false;
@@ -1005,7 +1125,7 @@ static void motion_task(void *arg)
         }
         int minute = net_local_minute();
         motion_conditions_t c = {
-            .busy = device_busy(),
+            .busy = device_busy() || notice_playing,
             .quiet = minute < 0 || motion_is_quiet(minute, QUIET_START_MIN, QUIET_END_MIN),
             .lit = room_lit,
             .online = net_connected(),
@@ -1035,6 +1155,8 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     live_heap_init();
     conv_lock = xSemaphoreCreateMutex();
     timers_lock = xSemaphoreCreateMutex();
+    speak_lock = xSemaphoreCreateMutex();
+    power_lock = xSemaphoreCreateMutex();
     cmds = xQueueCreate(16, sizeof(cmd_t));
     synth_jobs = xQueueCreate(TIMERS_CAPACITY, sizeof(synth_job_t));
     timers_init(&tmr, on_timers_action, NULL);
@@ -1080,5 +1202,6 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     xTaskCreate(motion_task, "motion", 6144, NULL, 4, NULL);
     xTaskCreate(light_task, "light", 4096, NULL, 3, NULL);
     xTaskCreate(power_task, "power", 4096, NULL, 3, NULL);
+    xTaskCreate(notice_task, "notice", 6144, NULL, 4, NULL);
     ESP_LOGI(TAG, "Готова. Скажи «Alexa»");
 }

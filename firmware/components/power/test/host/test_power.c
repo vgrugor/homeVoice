@@ -1,6 +1,7 @@
 // Сценарії Мережі, Відключень і Повідомлень про них.
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "power.h"
 
@@ -492,6 +493,20 @@ static void ms_overflow(void)
     }
 }
 
+static void duration(void)
+{
+    printf("тривалість словами\n");
+    const struct { int64_t s; const char *want; } cases[] = {
+        {0, "1 хв"}, {40, "1 хв"}, {89, "1 хв"}, {90, "2 хв"}, {3569, "59 хв"}, {3570, "1 год"},
+        {7200, "2 год"}, {8100, "2 год 15 хв"}, {360000, "100 год"},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char text[POWER_DURATION_LEN];
+        power_duration_text(cases[i].s, text, sizeof text);
+        EXPECT(strcmp(text, cases[i].want), 0);
+    }
+}
+
 int main(void)
 {
     steady();
@@ -511,6 +526,7 @@ int main(void)
     reboots();
     clock_moved_back();
     ms_overflow();
+    duration();
     printf("%d перевірок, не пройшло %d\n", checks, failures);
     return failures ? 1 : 0;
 }

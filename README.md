@@ -116,7 +116,7 @@ The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor
 
 On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `5V` pin is not powered from USB until the **IN-OUT** solder pads next to the connectors are bridged. Without that the amplifier stays silent and the motion sensor has no power. Once bridged, never feed the `5V` pin from another supply while USB is connected.
 
-**Backup power (optional).** The output of the LX-2BUPS goes to the board's USB-C port, not to the `5V` pin. The board is also sold in 9 V and 12 V versions, so measure the output before connecting it. The UPS has no mains signal of its own: the optocoupler watches its **input**. A low level on GPIO13 means mains is present; when it is gone for 3 s, a battery icon appears on the screen. Without the sensor nothing changes: the firmware pulls GPIO13 low. Whether the UPS switches over without resetting the board is not checked yet.
+**Backup power (optional).** The output of the LX-2BUPS goes to the board's USB-C port, not to the `5V` pin. The board is also sold in 9 V and 12 V versions, so measure the output before connecting it. The UPS has no mains signal of its own: the optocoupler watches its **input**. A low level on GPIO13 means mains is present; when it is gone for 3 s, a battery icon appears on the screen, and after 40 s Alexa says so, except in quiet hours (Gemini writes the phrase; a recorded one plays if Gemini cannot be reached). She also says when it is back. Without the sensor nothing changes: the firmware pulls GPIO13 low. Whether the UPS switches over without resetting the board is not checked yet.
 
 ## Repository layout
 
@@ -201,7 +201,7 @@ cd tools/llm-eval
 | Alarms: set by voice for a time of day, ring five times, shown on screen, survive a reboot | done (fourth slice) |
 | Weather: forecast for home from Open-Meteo for now, today, tomorrow and the day after, short summary on screen | done (fifth slice) |
 | Light sensor: jokes at night while the light is on, a sleeping face in the dark | works on the board: sleeps in the dark, awake with a lamp on; night jokes not yet checked |
-| Backup power: battery icon while mains is out, last outage kept across reboots | firmware part done; spoken notices and questions about power are next, the UPS and the sensor are not connected yet |
+| Backup power: battery icon and spoken notices when mains goes out and comes back, last outage kept across reboots | firmware part checked on the board with a simulated outage; questions about power are next, the UPS and the sensor are not connected yet |
 | Screen brightness by room light | firmware done (PWM on GPIO2); needs a transistor in the backlight line, until then the screen stays at full brightness |
 
 ## Privacy

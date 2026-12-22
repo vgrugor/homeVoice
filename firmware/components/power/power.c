@@ -1,6 +1,6 @@
 #include "power.h"
 
-#include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 void power_init(power_t *p, const power_record_t *saved)
@@ -153,4 +153,20 @@ int64_t power_last_seconds(const power_t *p)
         return -1;
     }
     return p->record.to - p->record.from;
+}
+
+void power_duration_text(int64_t seconds, char *out, size_t size)
+{
+    int64_t minutes = (seconds + 30) / 60;
+    if (minutes < 1) {
+        minutes = 1;
+    }
+    long long h = minutes / 60, m = minutes % 60;
+    if (h == 0) {
+        snprintf(out, size, "%lld хв", m);
+    } else if (m == 0) {
+        snprintf(out, size, "%lld год", h);
+    } else {
+        snprintf(out, size, "%lld год %lld хв", h, m);
+    }
 }

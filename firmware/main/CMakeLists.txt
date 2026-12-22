@@ -16,4 +16,6 @@ idf_component_register(
         "${PROJECT_DIR}/assets/phrases/no_connection.pcm"
         "${PROJECT_DIR}/assets/phrases/quota.pcm"
         "${PROJECT_DIR}/assets/phrases/timer_fallback.pcm"
+        "${PROJECT_DIR}/assets/phrases/power_off.pcm"
+        "${PROJECT_DIR}/assets/phrases/power_on.pcm"
 )
