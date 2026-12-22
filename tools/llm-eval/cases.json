@@ -232,6 +232,202 @@
     }
   },
   {
+    "id": "power-now-off",
+    "note": "Електрики немає 35 хв",
+    "utterance": "Чи є світло?",
+    "expect": {
+      "calls": [
+        {
+          "name": "get_power"
+        }
+      ],
+      "forbid": [
+        "get_lights",
+        "set_light",
+        "set_light_timer"
+      ],
+      "reply_contains_any": [
+        "нема",
+        "немає",
+        "зникло",
+        "вимкн",
+        "без світла",
+        "відсутн"
+      ]
+    }
+  },
+  {
+    "id": "power-now-on",
+    "note": "Електрика є",
+    "utterance": "Є світло вдома?",
+    "power": {
+      "mains": true,
+      "last_outage": {
+        "from_day": "вчора",
+        "from": "14:05",
+        "to_day": "вчора",
+        "to": "16:20",
+        "duration": "2 год 15 хв"
+      }
+    },
+    "expect": {
+      "calls": [
+        {
+          "name": "get_power"
+        }
+      ],
+      "forbid": [
+        "get_lights",
+        "set_light",
+        "set_light_timer"
+      ]
+    }
+  },
+  {
+    "id": "power-since",
+    "note": "Відколи немає",
+    "utterance": "Коли вимкнули світло?",
+    "expect": {
+      "calls": [
+        {
+          "name": "get_power"
+        }
+      ],
+      "forbid": [
+        "get_lights",
+        "set_light",
+        "set_light_timer"
+      ],
+      "reply_contains_any": [
+        "14:05",
+        "чотирнадцят",
+        "другій",
+        "другої",
+        "35",
+        "тридцять п"
+      ]
+    }
+  },
+  {
+    "id": "power-last-duration",
+    "note": "Останнє відключення: 2 год 15 хв",
+    "utterance": "Як довго не було світла?",
+    "power": {
+      "mains": true,
+      "last_outage": {
+        "from_day": "вчора",
+        "from": "14:05",
+        "to_day": "вчора",
+        "to": "16:20",
+        "duration": "2 год 15 хв"
+      }
+    },
+    "expect": {
+      "calls": [
+        {
+          "name": "get_power"
+        }
+      ],
+      "forbid": [
+        "get_lights",
+        "set_light",
+        "set_light_timer"
+      ],
+      "reply_contains_any": [
+        "2 год",
+        "дві год",
+        "двох год",
+        "2:15"
+      ]
+    }
+  },
+  {
+    "id": "power-never",
+    "note": "Відключень у пам'яті немає: не вигадувати",
+    "utterance": "Коли востаннє вимикали світло?",
+    "power": {
+      "mains": true
+    },
+    "expect": {
+      "calls": [
+        {
+          "name": "get_power"
+        }
+      ],
+      "forbid": [
+        "get_lights",
+        "set_light",
+        "set_light_timer"
+      ],
+      "reply_contains_any": [
+        "не пам",
+        "не знаю",
+        "не було",
+        "не маю",
+        "немає"
+      ]
+    }
+  },
+  {
+    "id": "power-battery",
+    "note": "Заряду пристрій не знає",
+    "utterance": "На скільки ще вистачить твоєї батареї?",
+    "expect": {
+      "forbid": [
+        "get_lights",
+        "set_light",
+        "set_light_timer"
+      ],
+      "reply_contains_any": [
+        "не знаю",
+        "не бачу",
+        "невідомо",
+        "не маю",
+        "не можу",
+        "без поняття"
+      ]
+    }
+  },
+  {
+    "id": "light-is-on",
+    "note": "Про ліхтарі, а не про електрику",
+    "utterance": "Чи горить світло надворі?",
+    "expect": {
+      "calls": [
+        {
+          "name": "get_lights",
+          "args_equal": {
+            "place": "outdoor"
+          }
+        }
+      ],
+      "forbid": [
+        "get_power",
+        "set_light"
+      ]
+    }
+  },
+  {
+    "id": "light-off-outdoor",
+    "note": "Про ліхтарі, а не про електрику",
+    "utterance": "Вимкни світло на вулиці",
+    "expect": {
+      "calls": [
+        {
+          "name": "set_light",
+          "args_equal": {
+            "place": "outdoor",
+            "zone": "all",
+            "level": 0
+          }
+        }
+      ],
+      "forbid": [
+        "get_power"
+      ]
+    }
+  },
+  {
     "id": "alarm-basic",
     "utterance": "Розбуди мене о 7:30",
     "expect": {
