@@ -244,6 +244,13 @@ void display_set_asleep(bool asleep)
     xSemaphoreGive(lvgl_lock);
 }
 
+void display_set_on_battery(bool on)
+{
+    xSemaphoreTake(lvgl_lock, portMAX_DELAY);
+    ui_set_on_battery(on);
+    xSemaphoreGive(lvgl_lock);
+}
+
 void display_set_brightness(int permille)
 {
     ledc_set_duty(LEDC_LOW_SPEED_MODE, BACKLIGHT_CHANNEL, (uint32_t)(permille * BACKLIGHT_MAX / 1000));

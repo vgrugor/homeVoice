@@ -42,6 +42,8 @@ static lv_obj_t *countdown;   // відлік найближчого Тайме�
 static lv_obj_t *ring_label;  // мітка Таймера, що дзвонить
 static lv_obj_t *note;        // текст show_text угорі
 static lv_obj_t *session_track, *session_bar;  // скільки лишилось до кінця Сесії
+static lv_obj_t *battery;     // значок роботи від акумуляторів
+static bool on_battery;
 static int32_t session_px;    // ширина смужки; 0 — Сесії немає
 static lv_timer_t *note_timer;
 static bool face_mode;        // показано обличчя (спокій або емоція), а не Стан
@@ -171,6 +173,18 @@ void ui_init(const void *ttf_data, size_t ttf_size)
     lv_obj_set_hidden(session_track, true);
     lv_obj_set_hidden(session_bar, true);
 
+    // Суцільний силует без поділок: заряду пристрій не знає.
+    battery = plain(scr, 21, 11, COLOR_TIMER);
+    lv_obj_set_style_bg_opa(battery, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_radius(battery, 0, 0);
+    lv_obj_set_pos(battery, 10, 11);
+    lv_obj_t *body = plain(battery, 18, 11, COLOR_TIMER);
+    lv_obj_set_style_radius(body, 2, 0);
+    lv_obj_t *tip = plain(battery, 3, 5, COLOR_TIMER);
+    lv_obj_set_style_radius(tip, 0, 0);
+    lv_obj_set_pos(tip, 18, 3);
+    lv_obj_set_hidden(battery, true);
+
     note = lv_label_create(scr);
     lv_obj_set_style_text_font(note, label_font, 0);
     lv_obj_set_style_text_color(note, COLOR_FACE, 0);
@@ -266,7 +280,7 @@ static void reset(void)
 }
 
 // Відлік видно лише на обличчі (спокій, емоція), не поверх Стану чи мітки Дзвінка.
-static void update_countdown(void)
+static void update_overlays(void)
 {
     bool show = face_mode && lv_obj_is_hidden(ring_label) &&
                 lv_label_get_text(countdown)[0] != 0;
@@ -278,6 +292,7 @@ static void update_countdown(void)
     if (bar) {
         lv_obj_set_width(session_bar, session_px);
     }
+    lv_obj_set_hidden(battery, !(on_battery && face_mode && lv_obj_is_hidden(note)));
 }
 
 static void show_badge(const char *text, lv_color_t color)
@@ -315,7 +330,7 @@ static void show_ring_face(void)
 {
     ui_show_emotion(UI_EMOTION_SURPRISED);
     lv_obj_set_hidden(ring_label, false);
-    update_countdown();
+    update_overlays();
 }
 
 void ui_show_idle(void)
@@ -396,13 +411,13 @@ void ui_show_emotion(ui_emotion_t emotion)
         show_badge("?", COLOR_THINK);
         break;
     }
-    update_countdown();
+    update_overlays();
 }
 
 void ui_show_phase(ui_phase_t phase)
 {
     reset();
-    update_countdown();
+    update_overlays();
     switch (phase) {
     case UI_PHASE_LISTENING:
         lv_obj_set_hidden(frame, false);
@@ -438,7 +453,7 @@ void ui_show_phase(ui_phase_t phase)
 void ui_set_countdown(const char *text)
 {
     lv_label_set_text(countdown, text ? text : "");
-    update_countdown();
+    update_overlays();
 }
 
 void ui_show_ring(const char *timer_label)
@@ -457,12 +472,14 @@ static void hide_note(lv_timer_t *t)
 {
     (void)t;
     lv_obj_set_hidden(note, true);
+    update_overlays();
 }
 
 void ui_show_text(const char *text)
 {
     lv_label_set_text(note, text ? text : "");
     lv_obj_set_hidden(note, false);
+    update_overlays();
     if (!note_timer) {
         note_timer = lv_timer_create(hide_note, NOTE_MS, NULL);
         lv_timer_set_auto_delete(note_timer, false);  // після спрацювання лише пауза
@@ -476,5 +493,11 @@ void ui_set_session(int remaining_permille)
 {
     int32_t px = remaining_permille <= 0 ? 0 : (SCREEN_W * remaining_permille + 999) / 1000;
     session_px = px > SCREEN_W ? SCREEN_W : px;
-    update_countdown();
+    update_overlays();
+}
+
+void ui_set_on_battery(bool on)
+{
+    on_battery = on;
+    update_overlays();
 }

@@ -14,6 +14,7 @@ void display_clear_ring(void);
 void display_show_text(const char *text);
 void display_set_session(int remaining_permille);
 void display_set_asleep(bool asleep);
+void display_set_on_battery(bool on);
 // Яскравість підсвітки у проміле. Діє, коли LED екрана підключено через транзистор до
 // PIN_BACKLIGHT; з LED на 3V3 екран завжди світить на повну.
 void display_set_brightness(int permille);
