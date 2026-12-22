@@ -51,6 +51,8 @@ PHRASE(not_heard)
 PHRASE(no_connection)
 PHRASE(quota)
 PHRASE(timer_fallback)
+PHRASE(power_off)
+PHRASE(power_on)
 #define CLIP(name) {name##_pcm_start, (size_t)(name##_pcm_end - name##_pcm_start)}
 #define listen_pcm_start listen_1_pcm_start
 #define listen_pcm_end listen_1_pcm_end
@@ -248,6 +250,8 @@ void app_main(void)
         .no_connection = CLIP(no_connection),
         .quota = CLIP(quota),
         .timer_fallback = CLIP(timer_fallback),
+        .power_off = CLIP(power_off),
+        .power_on = CLIP(power_on),
     };
     const live_client_config_t client = {
         .api_key = GEMINI_API_KEY,

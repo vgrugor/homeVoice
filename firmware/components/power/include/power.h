@@ -7,6 +7,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -91,6 +92,11 @@ power_info_t power_info(const power_t *p, int64_t wall, uint32_t now);
 
 // Тривалість завершеного Відключення, секунди; -1 — невідома.
 int64_t power_last_seconds(const power_t *p);
+
+// Тривалість для моделі, округлена до хвилин: «1 хв», «45 хв», «2 год», «2 год 15 хв».
+// out — щонайменше POWER_DURATION_LEN байтів.
+#define POWER_DURATION_LEN 48
+void power_duration_text(int64_t seconds, char *out, size_t size);
 
 #ifdef __cplusplus
 }

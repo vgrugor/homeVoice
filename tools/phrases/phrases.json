@@ -8,5 +8,7 @@
   {"id": "not_heard", "group": "error", "text": "Не розчула."},
   {"id": "no_connection", "group": "error", "text": "Немає зв'язку."},
   {"id": "quota", "group": "error", "text": "Я втомилась, спробуй пізніше."},
-  {"id": "timer_fallback", "group": "timer", "text": "Пора, роби!"}
+  {"id": "timer_fallback", "group": "timer", "text": "Пора, роби!"},
+  {"id": "power_off", "group": "power", "text": "Світло вимкнули. Я на батарейках, а ти в темряві."},
+  {"id": "power_on", "group": "power", "text": "Світло повернулося."}
 ]

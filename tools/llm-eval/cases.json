@@ -206,6 +206,32 @@
     }
   },
   {
+    "id": "power-off",
+    "note": "Датчик живлення: електрика в домі зникла. Не про ліхтарі надворі",
+    "utterance": "[подія: світло вимкнули]",
+    "expect": {
+      "forbid": [
+        "get_lights",
+        "set_light",
+        "set_light_timer"
+      ],
+      "max_sentences": 2
+    }
+  },
+  {
+    "id": "power-on",
+    "note": "Електрика повернулася: назвати тривалість",
+    "utterance": "[подія: світло повернулося, не було 2 год 15 хв]",
+    "expect": {
+      "forbid": [
+        "get_lights",
+        "set_light",
+        "set_light_timer"
+      ],
+      "max_sentences": 2
+    }
+  },
+  {
     "id": "alarm-basic",
     "utterance": "Розбуди мене о 7:30",
     "expect": {
