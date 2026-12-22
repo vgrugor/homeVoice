@@ -41,12 +41,12 @@ bool audio_play_wait(TickType_t timeout);
 bool audio_is_playing(void);
 
 // Гучність динаміка, 0–100 % (за замовчуванням AUDIO_DEFAULT_VOLUME).
-// Динамік 8 Ом 0,5 Вт; MAX98357A від 5 В з GAIN напряму на VIN (6 дБ) на повній шкалі
-// синуса дає ~2,5 В RMS, тобто ~0,8 Вт на 8 Ом. Потужність росте як квадрат гучності, тож
-// при 80 % синус повної шкали — ~0,5 Вт. Мова в середньому на ~15 дБ тихіша за синус повної
-// шкали, тому для голосу це великий запас. Вище AUDIO_MAX_VOLUME гучність не піднімається.
-#define AUDIO_DEFAULT_VOLUME 70
-#define AUDIO_MAX_VOLUME 80
+// Динамік 4 Ом 3 Вт; MAX98357A від 5 В з GAIN напряму на VIN (6 дБ) на повній шкалі
+// синуса дає ~2,5 В RMS, тобто ~1,5 Вт на 4 Ом (оцінка за даташитом) — удвічі менше за
+// номінал, тож обмежувати гучність не треба. Для слабшого динаміка знизити AUDIO_MAX_VOLUME:
+// потужність росте як квадрат гучності. Вище AUDIO_MAX_VOLUME гучність не піднімається.
+#define AUDIO_DEFAULT_VOLUME 90
+#define AUDIO_MAX_VOLUME 100
 void audio_set_volume(int percent);
 int audio_get_volume(void);
 

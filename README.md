@@ -75,7 +75,7 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | ESP32-S3-DevKitC-1 **N16R8** (16 MB flash, 8 MB PSRAM) | everything, wake word |
 | INMP441 I2S microphone | voice input |
 | MAX98357A I2S amplifier | audio output |
-| Speaker, 8 Ω 0.5 W (volume is capped in firmware; a 2–3 W speaker would play louder) | voice |
+| Speaker, 4 Ω 3 W, 52 mm (for a weaker one, lower the volume cap in firmware) | voice |
 | 1.8" ST7735S SPI display, 128×160 | face, phases, short text |
 | HC-SR501 PIR sensor | motion |
 | Photoresistor GL5528 + 10 kΩ resistor | ambient light |
