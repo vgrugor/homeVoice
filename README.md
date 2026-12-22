@@ -57,7 +57,7 @@ flowchart LR
 1. The board listens for the wake word **"Alexa"** on its own, without the internet.
 2. It says one of its pre-recorded cues (*«Слухаю»*, "I'm listening") and streams the microphone to **Gemini Live** over one WebSocket connection.
 3. Gemini decides when the person has finished, so the device says *«Почула»* ("Got it") and shows *thinking*.
-4. Gemini answers with a ready-made voice reply and, when needed, calls functions on the board: `show_emotion`, `show_text`, `set_timer`, `set_alarm`, `list_timers`, `cancel_timer`, `get_time`, `get_weather`, `get_lights`, `set_light`, `set_light_timer`. The reply plays while it is still arriving.
+4. Gemini answers with a ready-made voice reply and, when needed, calls functions on the board: `show_emotion`, `show_text`, `set_timer`, `set_alarm`, `list_timers`, `cancel_timer`, `get_time`, `get_power`, `get_weather`, `get_lights`, `set_light`, `set_light_timer`. The reply plays while it is still arriving.
 5. The connection stays open as a **session** for about two minutes, so follow-up questions keep their context.
 
 For `get_weather` the board itself fetches the forecast for home (now, today, tomorrow and the day after) from [Open-Meteo](https://open-meteo.com), which is free and needs no key, and keeps it for 30 minutes. Gemini's own Google Search grounding is not an option: on the free tier, enabling it makes the server close every session with a quota error.
@@ -116,7 +116,7 @@ The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor
 
 On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `5V` pin is not powered from USB until the **IN-OUT** solder pads next to the connectors are bridged. Without that the amplifier stays silent and the motion sensor has no power. Once bridged, never feed the `5V` pin from another supply while USB is connected.
 
-**Backup power (optional).** The output of the LX-2BUPS goes to the board's USB-C port, not to the `5V` pin. The board is also sold in 9 V and 12 V versions, so measure the output before connecting it. The UPS has no mains signal of its own: the optocoupler watches its **input**. A low level on GPIO13 means mains is present; when it is gone for 3 s, a battery icon appears on the screen, and after 40 s Alexa says so, except in quiet hours (Gemini writes the phrase; a recorded one plays if Gemini cannot be reached). She also says when it is back. Without the sensor nothing changes: the firmware pulls GPIO13 low. Whether the UPS switches over without resetting the board is not checked yet.
+**Backup power (optional).** The output of the LX-2BUPS goes to the board's USB-C port, not to the `5V` pin. The board is also sold in 9 V and 12 V versions, so measure the output before connecting it. The UPS has no mains signal of its own: the optocoupler watches its **input**. A low level on GPIO13 means mains is present; when it is gone for 3 s, a battery icon appears on the screen, and after 40 s Alexa says so, except in quiet hours (Gemini writes the phrase; a recorded one plays if Gemini cannot be reached). She also says when it is back, and answers questions such as "is there power?" or "how long was it out?". Without the sensor nothing changes: the firmware pulls GPIO13 low. Whether the UPS switches over without resetting the board is not checked yet.
 
 ## Repository layout
 
@@ -201,7 +201,7 @@ cd tools/llm-eval
 | Alarms: set by voice for a time of day, ring five times, shown on screen, survive a reboot | done (fourth slice) |
 | Weather: forecast for home from Open-Meteo for now, today, tomorrow and the day after, short summary on screen | done (fifth slice) |
 | Light sensor: jokes at night while the light is on, a sleeping face in the dark | works on the board: sleeps in the dark, awake with a lamp on; night jokes not yet checked |
-| Backup power: battery icon and spoken notices when mains goes out and comes back, last outage kept across reboots | firmware part checked on the board with a simulated outage; questions about power are next, the UPS and the sensor are not connected yet |
+| Backup power: battery icon, spoken notices when mains goes out and comes back, answers about power, last outage kept across reboots | firmware part checked on the board with a simulated outage; the UPS and the sensor are not connected yet |
 | Screen brightness by room light | firmware done (PWM on GPIO2); needs a transistor in the backlight line, until then the screen stays at full brightness |
 
 ## Privacy

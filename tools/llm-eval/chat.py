@@ -97,8 +97,8 @@ class Board:
             return {"error": "немає таймера чи будильника з таким id"}
         if name == "get_time":
             return le.ev.local_time()
-        if name == "get_weather":
-            return le.ev.fake_tool(name, args)   # вигаданий прогноз, а не справжній
+        if name in ("get_weather", "get_power"):
+            return le.ev.fake_tool(name, args)   # вигадані прогноз і Мережа, а не справжні
         if name in ("get_lights", "set_light", "set_light_timer"):
             return le.ev.fake_lights(name, args, self.lights)   # вигаданий Світильник
         return {"ok": True}

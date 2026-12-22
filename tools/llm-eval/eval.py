@@ -105,6 +105,8 @@ FAKE_WEATHER = [
 # Світильник надворі — як lights_result у firmware/components/lights: усе вимкнено, −3,4 °C.
 FAKE_LIGHTS = {"levels": {"all": 0, "front": 0, "middle": 0, "back": 0},
                "timer_remaining_min": None, "temperature_c": -3.4}
+# Мережа — як power_function у firmware/main/app.c. Випадок може задати свою полем «power».
+FAKE_POWER = {"mains": False, "since_day": "сьогодні", "since": "14:05", "duration": "35 хв"}
 LIGHT_ZONES = ("all", "front", "middle", "back")
 
 # Чоловічі форми, яких Alexa не має вживати про себе. Евристика, не вирок.
@@ -115,7 +117,7 @@ MASCULINE_SELF = re.compile(
     re.IGNORECASE,
 )
 # Те, що синтезатор зачитав би вголос, але не має: виклики функцій і ремарки.
-SPOKEN_TOOL = re.compile(r"\b(show_text|show_emotion|set_timer|set_alarm|list_timers|cancel_timer|get_time|get_weather|get_lights|set_light|set_light_timer)\b|\w+\(\{")
+SPOKEN_TOOL = re.compile(r"\b(show_text|show_emotion|set_timer|set_alarm|list_timers|cancel_timer|get_time|get_power|get_weather|get_lights|set_light|set_light_timer)\b|\w+\(\{")
 STAGE_DIRECTION = re.compile(r"\([^)]*\)")
 MARKDOWN = re.compile(r"(\*\*|__|^#|^\s*[-*] |`)", re.MULTILINE)
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
@@ -204,7 +206,9 @@ def local_time() -> dict:
             "weekday": WEEKDAYS[now.tm_wday]}
 
 
-def fake_tool(name: str, args: dict) -> Any:
+def fake_tool(name: str, args: dict, power: Optional[dict] = None) -> Any:
+    if name == "get_power":
+        return power or FAKE_POWER
     if name == "get_time":
         return local_time()
     if name == "list_timers":
@@ -320,7 +324,7 @@ def run_case(spec: str, key: str, system_prompt: str, case: dict, label: Optiona
                 messages.append({
                     "role": "tool",
                     "tool_call_id": tc["id"],
-                    "content": json.dumps(fake_tool(name, args), ensure_ascii=False),
+                    "content": json.dumps(fake_tool(name, args, case.get("power")), ensure_ascii=False),
                 })
         else:
             error = f"понад {MAX_TOOL_ROUNDS} раунди викликів функцій"

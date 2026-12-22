@@ -129,6 +129,10 @@ static const char *alexa_prompt;
 static SemaphoreHandle_t speak_lock;   // Жарт або Повідомлення про Мережу: щось одне за раз
 static volatile bool notice_playing;   // звучить Повідомлення
 
+// Мережа й Відключення: пише power_task, читають notice_task і get_power. Під power_lock.
+static power_t pwr;
+static SemaphoreHandle_t power_lock;
+
 static void ring_play(const void *pcm, size_t len)
 {
     audio_play(pcm, len, portMAX_DELAY);
@@ -548,6 +552,65 @@ static char *time_function(void)
     return out;
 }
 
+// «сьогодні», «вчора» або дата, і «ГГ:ХХ»: так модель не рахує дні сама.
+static void add_moment(cJSON *o, const char *day_key, const char *time_key, int64_t at, int64_t now)
+{
+    time_t t = (time_t)at, today = (time_t)now;
+    struct tm tm, ref;
+    localtime_r(&t, &tm);
+    localtime_r(&today, &ref);
+    char buf[16];
+    strftime(buf, sizeof buf, "%Y-%m-%d", &tm);
+    const char *day = buf;
+    if (tm.tm_year == ref.tm_year && tm.tm_yday == ref.tm_yday) {
+        day = "сьогодні";
+    } else {
+        ref.tm_mday--;
+        ref.tm_hour = 12;   // подалі від переходу на літній час
+        ref.tm_isdst = -1;
+        mktime(&ref);
+        if (tm.tm_year == ref.tm_year && tm.tm_yday == ref.tm_yday) {
+            day = "вчора";
+        }
+    }
+    cJSON_AddStringToObject(o, day_key, day);
+    strftime(buf, sizeof buf, "%H:%M", &tm);
+    cJSON_AddStringToObject(o, time_key, buf);
+}
+
+// get_power: чи є Мережа, відколи її немає або останнє Відключення.
+static char *power_function(void)
+{
+    int64_t wall = net_time_known() ? (int64_t)time(NULL) : 0;
+    xSemaphoreTake(power_lock, portMAX_DELAY);
+    power_info_t info = power_info(&pwr, wall, now_ms());
+    power_record_t last = pwr.record;
+    int64_t lasted = power_last_seconds(&pwr);
+    xSemaphoreGive(power_lock);
+
+    char duration[POWER_DURATION_LEN];
+    cJSON *res = cJSON_CreateObject();
+    cJSON_AddBoolToObject(res, "mains", info.mains);
+    if (!info.mains) {
+        if (info.since && wall) {
+            add_moment(res, "since_day", "since", info.since, wall);
+        }
+        if (info.seconds >= 0) {
+            power_duration_text(info.seconds, duration, sizeof duration);
+            cJSON_AddStringToObject(res, "duration", duration);
+        }
+    } else if (info.has_last && wall) {
+        cJSON *o = cJSON_AddObjectToObject(res, "last_outage");
+        add_moment(o, "from_day", "from", last.from, wall);
+        add_moment(o, "to_day", "to", last.to, wall);
+        power_duration_text(lasted, duration, sizeof duration);
+        cJSON_AddStringToObject(o, "duration", duration);
+    }
+    char *out = cJSON_PrintUnformatted(res);
+    cJSON_Delete(res);
+    return out;
+}
+
 // Найближче з Таймерів і Будильників унизу екрана спокою: Таймер — відлік («чай 04:59» або
 // «чай 1:04:59»), Будильник — час доби («підйом 07:30»).
 static void update_countdown(void)
@@ -647,6 +710,13 @@ static void run_tool(const cmd_t *call)
     }
     if (strcmp(call->name, "get_time") == 0) {
         char *res = time_function();
+        ESP_LOGI(TAG, "  → %s", res);
+        reply(call, res);
+        cJSON_free(res);
+        return;
+    }
+    if (strcmp(call->name, "get_power") == 0) {
+        char *res = power_function();
         ESP_LOGI(TAG, "  → %s", res);
         reply(call, res);
         cJSON_free(res);
@@ -933,8 +1003,6 @@ static void light_task(void *arg)
 #define NOTICE_TIMEOUT_MS 20000
 #define NOTICE_MAX_MS 15000
 
-static power_t pwr;                    // під power_lock
-static SemaphoreHandle_t power_lock;
 
 static void log_outage(const char *what, const power_record_t *r)
 {
