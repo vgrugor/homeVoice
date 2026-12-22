@@ -161,6 +161,32 @@ static int shots(const char *dir, const void *ttf, size_t ttf_size)
     err |= save_ppm(dir, "show-text");
     advance(10000);
     err |= save_ppm(dir, "show-text-gone");
+    // Без Мережі (восьмий зріз): значок на обличчі, уві Сні й під час Дзвінка, але не поверх Стану
+    // чи тексту; після них він повертається.
+    ui_set_on_battery(true);
+    advance(100);
+    err |= save_ppm(dir, "battery-speaking");
+    ui_show_idle();
+    ui_set_session(600);
+    advance(100);
+    err |= save_ppm(dir, "battery");
+    ui_show_text("14 + 39 = 53");
+    advance(100);
+    err |= save_ppm(dir, "battery-text");
+    advance(10000);
+    ui_set_session(0);
+    ui_set_asleep(true);
+    advance(100);
+    err |= save_ppm(dir, "battery-asleep");
+    ui_show_ring("Пельмені");
+    advance(100);
+    err |= save_ppm(dir, "battery-ring");
+    ui_clear_ring();
+    ui_set_asleep(false);
+    ui_show_idle();
+    ui_set_on_battery(false);
+    advance(100);
+    err |= save_ppm(dir, "battery-gone");
     return err;
 }
 

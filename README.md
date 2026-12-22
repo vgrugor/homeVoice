@@ -81,6 +81,8 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | Photoresistor GL5528 + 10 kΩ resistor | ambient light |
 | PNP transistor 2N2907 + 1 kΩ and 10 kΩ resistors | screen brightness; **not on the breadboard yet, add when soldering the board** |
 | 470–1000 µF capacitor (amp power), USB-C data cable | |
+| Optional: LX-2BUPS board (the 5 V version) with 2×18650, 5 V 3 A adapter | work through power cuts |
+| Optional: PC817C optocoupler + 1 kΩ and 4.7 kΩ resistors | tells the board that mains power is gone |
 
 ### Wiring
 
@@ -103,6 +105,8 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | PIR HC-SR501 | OUT | GPIO14 |
 | | VCC / GND | 5V (it needs 4.5–20 V; 3V3 is not enough) / GND |
 | Light sensor | divider midpoint (3V3 → photoresistor → midpoint → 10 kΩ → GND) | GPIO1 (ADC1) |
+| Mains sensor PC817C (optional) | 1 anode / 2 cathode | UPS input +5V through 1 kΩ / UPS GND |
+| | 3 emitter / 4 collector | GND / GPIO13, and 3V3 through 4.7 kΩ |
 
 Set the HC-SR501 jumper to **L** and turn its **Time** potentiometer to the minimum. The firmware reacts when OUT goes from low to high, so while OUT stays high it misses new movement: in **H** mode every movement prolongs the signal, and at the maximum Time setting it lasts for minutes. Follow the pin labels on the sensor board (they may be under the lens), since the pin order varies, and give it about a minute to warm up after power-on.
 
@@ -111,6 +115,8 @@ The transistor lets the firmware dim the screen in the dark: the LED pin is the 
 The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor across the amplifier's VIN and GND.
 
 On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `5V` pin is not powered from USB until the **IN-OUT** solder pads next to the connectors are bridged. Without that the amplifier stays silent and the motion sensor has no power. Once bridged, never feed the `5V` pin from another supply while USB is connected.
+
+**Backup power (optional).** The output of the LX-2BUPS goes to the board's USB-C port, not to the `5V` pin. The board is also sold in 9 V and 12 V versions, so measure the output before connecting it. The UPS has no mains signal of its own: the optocoupler watches its **input**. A low level on GPIO13 means mains is present; when it is gone for 3 s, a battery icon appears on the screen. Without the sensor nothing changes: the firmware pulls GPIO13 low. Whether the UPS switches over without resetting the board is not checked yet.
 
 ## Repository layout
 
@@ -195,6 +201,7 @@ cd tools/llm-eval
 | Alarms: set by voice for a time of day, ring five times, shown on screen, survive a reboot | done (fourth slice) |
 | Weather: forecast for home from Open-Meteo for now, today, tomorrow and the day after, short summary on screen | done (fifth slice) |
 | Light sensor: jokes at night while the light is on, a sleeping face in the dark | works on the board: sleeps in the dark, awake with a lamp on; night jokes not yet checked |
+| Backup power: battery icon while mains is out, last outage kept across reboots | firmware part done; spoken notices and questions about power are next, the UPS and the sensor are not connected yet |
 | Screen brightness by room light | firmware done (PWM on GPIO2); needs a transistor in the backlight line, until then the screen stays at full brightness |
 
 ## Privacy

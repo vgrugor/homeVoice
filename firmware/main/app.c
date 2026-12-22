@@ -39,6 +39,8 @@
 #include "live_tts.h"
 #include "motion.h"
 #include "net.h"
+#include "power.h"
+#include "power_store.h"
 #include "timers.h"
 #include "wakeword.h"
 #include "weather_fetch.h"
@@ -908,6 +910,69 @@ static void light_task(void *arg)
     }
 }
 
+// ---------------------------------------------------------------- Мережа
+
+// Оптопара PC817C на вході ДБЖ: колектор — GPIO13 і 4,7 кОм до 3V3, емітер — GND. Низький рівень —
+// Мережа є. Внутрішня підтяжка до GND: без датчика рівень теж низький, і значка немає.
+#define POWER_GPIO 13
+
+static power_t pwr;
+
+static void log_outage(const char *what, const power_record_t *r)
+{
+    char from[20] = "?", to[20] = "триває";
+    struct tm tm;
+    time_t t = (time_t)r->from;
+    strftime(from, sizeof from, "%d.%m %H:%M:%S", localtime_r(&t, &tm));
+    if (r->to) {
+        t = (time_t)r->to;
+        strftime(to, sizeof to, "%d.%m %H:%M:%S", localtime_r(&t, &tm));
+    }
+    ESP_LOGI(TAG, "%s: %s – %s", what, from, to);
+}
+
+// Окремо від motion_task: та стоїть, поки звучить Жарт, а відліки не мають зупинятися.
+static void power_task(void *arg)
+{
+    gpio_config_t pin = {
+        .pin_bit_mask = 1ULL << POWER_GPIO,
+        .mode = GPIO_MODE_INPUT,
+        .pull_down_en = GPIO_PULLDOWN_ENABLE,
+    };
+    gpio_config(&pin);
+
+    power_record_t saved;
+    bool has_saved = power_store_load(&saved);
+    if (has_saved) {
+        log_outage("Відключення в NVS", &saved);
+    }
+    power_init(&pwr, has_saved ? &saved : NULL);
+    bool mains_shown = true, outage_logged = pwr.outage;
+    for (;;) {
+        int minute = net_local_minute();
+        power_input_t in = {
+            .level = gpio_get_level(POWER_GPIO) == 0,
+            .busy = device_busy() || mot.joking,
+            .quiet = minute >= 0 && motion_is_quiet(minute, QUIET_START_MIN, QUIET_END_MIN),
+            .wall = net_time_known() ? (int64_t)time(NULL) : 0,
+        };
+        bool changed = power_sample(&pwr, &in, now_ms());
+        if (pwr.mains != mains_shown) {
+            mains_shown = pwr.mains;
+            display_set_on_battery(!mains_shown);
+            ESP_LOGI(TAG, "Мережа: %s", mains_shown ? "є" : "немає");
+        }
+        if (pwr.outage != outage_logged) {
+            outage_logged = pwr.outage;
+            ESP_LOGI(TAG, "Відключення %s", outage_logged ? "почалося" : "закінчилося");
+        }
+        if (changed && power_store_save(&pwr.record)) {
+            log_outage("Відключення записано", &pwr.record);
+        }
+        vTaskDelay(pdMS_TO_TICKS(POWER_SAMPLE_MS));
+    }
+}
+
 static void motion_task(void *arg)
 {
     gpio_config_t pins = {
@@ -1014,5 +1079,6 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     xTaskCreate(synth_task, "synth", 6144, NULL, 4, NULL);
     xTaskCreate(motion_task, "motion", 6144, NULL, 4, NULL);
     xTaskCreate(light_task, "light", 4096, NULL, 3, NULL);
+    xTaskCreate(power_task, "power", 4096, NULL, 3, NULL);
     ESP_LOGI(TAG, "Готова. Скажи «Alexa»");
 }

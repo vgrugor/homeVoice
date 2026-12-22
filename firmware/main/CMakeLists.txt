@@ -1,7 +1,7 @@
 idf_component_register(
-    SRCS "main.c" "app.c" "alarm_store.c" "weather_fetch.c" "lights_fetch.c"
+    SRCS "main.c" "app.c" "alarm_store.c" "power_store.c" "weather_fetch.c" "lights_fetch.c"
     INCLUDE_DIRS "."
-    PRIV_REQUIRES esp_psram spi_flash display freertos live conversation audio mbedtls wakeword net live_client esp_timer esp_hw_support timers motion ambient esp_driver_gpio esp_adc nvs_flash weather lights esp_http_client
+    PRIV_REQUIRES esp_psram spi_flash display freertos live conversation audio mbedtls wakeword net live_client esp_timer esp_hw_support timers motion ambient power esp_driver_gpio esp_adc nvs_flash weather lights esp_http_client
     # Системна інструкція живе в одному місці: її ж перевіряють скрипти в tools/llm-eval.
     EMBED_TXTFILES "${PROJECT_DIR}/../tools/llm-eval/system_prompt.md"
     # Заготовлені фрази (tools/phrases/generate.py).
