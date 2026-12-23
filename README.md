@@ -83,7 +83,7 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | PNP transistor 2N2907 + 1 kΩ and 10 kΩ resistors | screen brightness; **not on the breadboard yet, add when soldering the board** |
 | 470–1000 µF capacitor (amp power), USB-C data cable | |
 | Servo SG90 + 10 kΩ resistor + its own 470–1000 µF capacitor | tilts the head (the whole enclosure); **not on the breadboard yet** |
-| Optional: LX-2BUPS board (the 5 V version) with 2×18650, 5 V 3 A adapter | work through power cuts |
+| Optional: LX-2BUPS board (the 5 V version) with 2×18650, 5 V 3 A adapter, 1000 µF capacitor (10 V or more) | work through power cuts |
 | Optional: PC817C optocoupler + 1 kΩ and 4.7 kΩ resistors | tells the board that mains power is gone |
 
 ### Wiring
@@ -120,9 +120,13 @@ The servo raises the head for a conversation, a ringing timer, a joke or a notic
 
 The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor across the amplifier's VIN and GND.
 
-On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `5V` pin is not powered from USB until the **IN-OUT** solder pads next to the connectors are bridged. Without that the amplifier stays silent and the motion sensor has no power. Once bridged, never feed the `5V` pin from another supply while USB is connected.
+On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `5V` pin is not powered from USB until the **IN-OUT** solder pads next to the connectors are bridged. Without that the amplifier stays silent and the motion sensor has no power. Once bridged, never feed the `5V` pin from another supply while USB is connected. Powering the device from the UPS needs the opposite: these pads open (see below).
 
-**Backup power (optional).** The output of the LX-2BUPS goes to the board's USB-C port, not to the `5V` pin. The board is also sold in 9 V and 12 V versions, so measure the output before connecting it. The UPS has no mains signal of its own: the optocoupler watches its **input**. A low level on GPIO13 means mains is present; when it is gone for 3 s, a battery icon appears on the screen, and after 40 s Alexa says so, except in quiet hours (Gemini writes the phrase; a recorded one plays if Gemini cannot be reached). She also says when it is back, and answers questions such as "is there power?" or "how long was it out?". Without the sensor nothing changes: the firmware pulls GPIO13 low. Whether the UPS switches over without resetting the board is not checked yet.
+**Backup power (optional).** The LX-2BUPS is mounted inside the enclosure, separately from the perfboard, and feeds the 5 V rail of the perfboard: the ESP32's `5V` pin, the amplifier, the servo and the other 5 V modules each take power from that rail. **Remove the solder from the IN-OUT pads before the first power-up.** Put the 1000 µF capacitor across 5V and GND where the wires enter the perfboard; use short 0.5–0.75 mm² wires and a keyed connector, since nothing protects the modules from reversed polarity. Leave ventilation holes near it, since it warms up while charging, and keep the cells removable. The LX-2BUPS is also sold in 9 V and 12 V versions, so measure the output before connecting it.
+
+Then measure, one supply at a time: with only USB connected the `5V` pin reads about 0 V; with only the UPS connected the `3V3` pin reads 3.3 V and VBUS on the USB connectors about 0 V. Until both checks pass, never connect the UPS and a computer together. After that you can flash with the UPS connected; on USB alone the display, amplifier, motion sensor and servo have no power.
+
+The UPS has no mains signal of its own: the optocoupler watches its **input** through two more thin wires, with the 1 kΩ resistor at the UPS end. A low level on GPIO13 means mains is present; when it is gone for 3 s, a battery icon appears on the screen, and after 40 s Alexa says so, except in quiet hours (Gemini writes the phrase; a recorded one plays if Gemini cannot be reached). She also says when it is back, and answers questions such as "is there power?" or "how long was it out?". Without the sensor nothing changes: the firmware pulls GPIO13 low. Whether the UPS switches over without resetting the board is not checked yet.
 
 ## Repository layout
 

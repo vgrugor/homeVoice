@@ -27,7 +27,7 @@
   </g>
   <g fill="#4b5563">
     <text x="450" y="470" text-anchor="middle">3V3 · 5V · GND</text>
-    <text x="450" y="490" text-anchor="middle">power from USB-C (5 V, 2 A)</text>
+    <text x="450" y="490" text-anchor="middle">5 V: UPS → 5V pin, or USB-C</text>
   </g>
 
   <!-- Microphone -->
@@ -217,5 +217,6 @@
     <text x="640" y="918" font-weight="bold" fill="#b91c1c">5 V only, never 230 V.</text>
   </g>
 
-  <text x="450" y="992" text-anchor="middle" font-size="12" fill="#6b7280">The display pins match firmware/components/display. Use a USB-C cable that carries data.</text>
+  <text x="450" y="984" text-anchor="middle" font-size="12" font-weight="bold" fill="#b91c1c">UPS output → 5V rail and 5V pin. Open the IN-OUT solder pads on the ESP32 board first (see README).</text>
+  <text x="450" y="1001" text-anchor="middle" font-size="12" fill="#6b7280">The display pins match firmware/components/display. Use a USB-C cable that carries data.</text>
 </svg>
