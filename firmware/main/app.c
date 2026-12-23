@@ -30,17 +30,20 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "live_client.h"
 #include "driver/gpio.h"
+#include "head.h"
 #include "live_heap.h"
 #include "live_tts.h"
 #include "motion.h"
 #include "net.h"
 #include "power.h"
 #include "power_store.h"
+#include "servo.h"
 #include "timers.h"
 #include "wakeword.h"
 #include "weather_fetch.h"
@@ -128,6 +131,8 @@ static volatile bool ring_label_shown; // мітка Дзвінка чекає �
 static const char *alexa_prompt;
 static SemaphoreHandle_t speak_lock;   // Жарт або Повідомлення про Мережу: щось одне за раз
 static volatile bool notice_playing;   // звучить Повідомлення
+static volatile bool asleep_shown;     // на екрані Сон
+static volatile bool head_moving;      // Голова рухається або щойно рухалася: не вірити датчику руху
 
 // Мережа й Відключення: пише power_task, читають notice_task і get_power. Під power_lock.
 static power_t pwr;
@@ -868,14 +873,26 @@ static void mic_task(void *arg)
 }
 
 // Пристрій зайнятий для Жарту: Звернення, відкрита Сесія або Дзвінок (поточний чи в черзі).
+// false — за wait не дочекалися м'ютекса, *busy не змінено.
+static bool read_busy(bool *busy, TickType_t wait)
+{
+    if (xSemaphoreTake(conv_lock, wait) != pdTRUE) {
+        return false;
+    }
+    bool talking = conv.state != CONV_IDLE || conv.connected || conv.connecting;
+    xSemaphoreGive(conv_lock);
+    if (xSemaphoreTake(timers_lock, wait) != pdTRUE) {
+        return false;
+    }
+    *busy = talking || tmr.step != TIMERS_RING_NONE || tmr.queue_count > 0;
+    xSemaphoreGive(timers_lock);
+    return true;
+}
+
 static bool device_busy(void)
 {
-    xSemaphoreTake(conv_lock, portMAX_DELAY);
-    bool busy = conv.state != CONV_IDLE || conv.connected || conv.connecting;
-    xSemaphoreGive(conv_lock);
-    xSemaphoreTake(timers_lock, portMAX_DELAY);
-    busy = busy || tmr.step != TIMERS_RING_NONE || tmr.queue_count > 0;
-    xSemaphoreGive(timers_lock);
+    bool busy = false;
+    read_busy(&busy, portMAX_DELAY);
     return busy;
 }
 
@@ -964,7 +981,6 @@ static void light_task(void *arg)
     }
     ambient_t amb;
     ambient_init(&amb, now_ms());
-    bool asleep_shown = false;
     int brightness_shown = amb.brightness;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(AMBIENT_SAMPLE_MS));
@@ -1161,6 +1177,43 @@ static void notice_task(void *arg)
     }
 }
 
+// ---------------------------------------------------------------- Голова
+
+static const char *const HEAD_POSES[] = {"вниз", "прямо", "вгору"};   // порядок head_pose_t
+
+// Окремо від motion_task: та стоїть, поки звучить Жарт, а Голова тим часом рухається.
+static void head_task(void *arg)
+{
+    head_t head;
+    head_init(&head, now_ms());
+    head_pose_t pose_shown = head.pose;
+    bool busy = false;
+    TickType_t wake = xTaskGetTickCount();
+    for (;;) {
+        // М'ютекси бувають зайняті секундами, поки звук чекає місця в буфері: тоді лишається
+        // попереднє значення, щоб Голова не завмерла посеред руху.
+        read_busy(&busy, 0);
+        int minute = net_local_minute();
+        head_input_t in = {
+            .busy = busy,
+            .speaking = mot.joking || notice_playing,
+            .surprised = surprise_shown,
+            .asleep = asleep_shown,
+            .quiet = minute < 0 || motion_is_quiet(minute, QUIET_START_MIN, QUIET_END_MIN),
+            .lit = room_lit,
+        };
+        head_tick(&head, &in, now_ms());
+        head_moving = head.ignore_motion;   // раніше за перший імпульс
+        servo_set_angle(head.angle);
+        servo_set_pulse(head.pulse);
+        if (head.pose != pose_shown) {
+            pose_shown = head.pose;
+            ESP_LOGI(TAG, "Голова: %s", HEAD_POSES[pose_shown]);
+        }
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(HEAD_TICK_MS));
+    }
+}
+
 static void motion_task(void *arg)
 {
     gpio_config_t pins = {
@@ -1177,7 +1230,12 @@ static void motion_task(void *arg)
         vTaskDelay(pdMS_TO_TICKS(TICK_MS));
         int pir = gpio_get_level(MOTION_PIR_GPIO);
         int button = gpio_get_level(MOTION_BUTTON_GPIO);
-        bool moved = (pir && !pir_prev) || (!button && button_prev);
+        bool pir_rose = pir && !pir_prev;
+        if (pir_rose && head_moving) {
+            ESP_LOGI(TAG, "Рух (датчик): не враховано, рухалася Голова");
+            pir_rose = false;
+        }
+        bool moved = pir_rose || (!button && button_prev);
         pir_prev = pir;
         button_prev = button;
 
@@ -1271,5 +1329,15 @@ void app_run(const app_phrases_t *phrases, const live_client_config_t *client)
     xTaskCreate(light_task, "light", 4096, NULL, 3, NULL);
     xTaskCreate(power_task, "power", 4096, NULL, 3, NULL);
     xTaskCreate(notice_task, "notice", 6144, NULL, 4, NULL);
+    if (servo_init() == ESP_OK) {
+        // Стек — у PSRAM: внутрішньої пам'яті впритул, і ще 4 КБ не лишають цілого блока на 8 КБ
+        // для задачі WebSocket — Сесія не відкривається. Флеш ця задача не чіпає, тож так можна.
+        if (xTaskCreateWithCaps(head_task, "head", 4096, NULL, 5, NULL,
+                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+            ESP_LOGE(TAG, "Задача Голови не запустилася");
+        }
+    } else {
+        ESP_LOGE(TAG, "Привід Голови не запустився");   // решта працює й без нього
+    }
     ESP_LOGI(TAG, "Готова. Скажи «Alexa»");
 }

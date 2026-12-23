@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1010" font-family="Helvetica, Arial, sans-serif" font-size="13">
-  <title>HomeVoice wiring: ESP32-S3-DevKitC-1 N16R8 with microphone, amplifier, display with backlight transistor, PIR, light sensor and mains sensor</title>
+  <title>HomeVoice wiring: ESP32-S3-DevKitC-1 N16R8 with microphone, amplifier, display with backlight transistor, PIR, light sensor, head servo and mains sensor</title>
   <rect width="900" height="1010" fill="#ffffff"/>
   <text x="450" y="28" text-anchor="middle" font-size="17" font-weight="bold" fill="#111827">HomeVoice wiring</text>
 
@@ -23,6 +23,7 @@
     <text x="540" y="224" text-anchor="end">GPIO2</text>
     <text x="540" y="314" text-anchor="end">GPIO14</text>
     <text x="540" y="424" text-anchor="end">GPIO1</text>
+    <text x="540" y="512" text-anchor="end">GPIO21</text>
   </g>
   <g fill="#4b5563">
     <text x="450" y="470" text-anchor="middle">3V3 · 5V · GND</text>
@@ -119,6 +120,13 @@
   <text x="660" y="466" fill="#4b5563">midpoint → 10 kΩ → GND</text>
   <line x1="550" y1="420" x2="650" y2="420" stroke="#ca8a04" stroke-width="2"/>
 
+  <!-- Head servo -->
+  <rect x="650" y="492" width="210" height="58" rx="8" fill="#f7fee7" stroke="#4d7c0f" stroke-width="1.5"/>
+  <text x="660" y="512" font-weight="bold" fill="#111827">Head servo SG90: signal</text>
+  <text x="660" y="528" font-size="12" fill="#4b5563">signal → 10 kΩ → GND</text>
+  <text x="660" y="543" font-size="12" fill="#4b5563">5V, GND, 470–1000 µF across</text>
+  <line x1="550" y1="508" x2="650" y2="508" stroke="#4d7c0f" stroke-width="2"/>
+
   <!-- Legend -->
   <g font-size="12" fill="#374151">
     <line x1="60" y1="560" x2="90" y2="560" stroke="#2563eb" stroke-width="3"/><text x="96" y="564">I2S in (mic)</text>
@@ -128,6 +136,7 @@
     <line x1="670" y1="560" x2="700" y2="560" stroke="#ca8a04" stroke-width="3"/><text x="706" y="564">analog in (ADC1)</text>
     <line x1="60" y1="584" x2="90" y2="584" stroke="#be185d" stroke-width="3"/><text x="96" y="588">PWM out (backlight, through Q1)</text>
     <line x1="370" y1="584" x2="400" y2="584" stroke="#0e7490" stroke-width="3"/><text x="406" y="588">digital in (mains, through U1)</text>
+    <line x1="670" y1="584" x2="700" y2="584" stroke="#4d7c0f" stroke-width="3"/><text x="706" y="588">PWM out (servo)</text>
   </g>
   <!-- Backlight circuit -->
   <rect x="40" y="606" width="820" height="170" rx="8" fill="#fdf2f8" stroke="#be185d" stroke-width="1.5"/>

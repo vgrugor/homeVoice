@@ -81,6 +81,7 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | Photoresistor GL5528 + 10 kΩ resistor | ambient light |
 | PNP transistor 2N2907 + 1 kΩ and 10 kΩ resistors | screen brightness; **not on the breadboard yet, add when soldering the board** |
 | 470–1000 µF capacitor (amp power), USB-C data cable | |
+| Servo SG90 + 10 kΩ resistor + its own 470–1000 µF capacitor | tilts the head (the whole enclosure); **not on the breadboard yet** |
 | Optional: LX-2BUPS board (the 5 V version) with 2×18650, 5 V 3 A adapter | work through power cuts |
 | Optional: PC817C optocoupler + 1 kΩ and 4.7 kΩ resistors | tells the board that mains power is gone |
 
@@ -105,12 +106,16 @@ Why one Gemini Live connection instead of separate speech-to-text, LLM and text-
 | PIR HC-SR501 | OUT | GPIO14 |
 | | VCC / GND | 5V (it needs 4.5–20 V; 3V3 is not enough) / GND |
 | Light sensor | divider midpoint (3V3 → photoresistor → midpoint → 10 kΩ → GND) | GPIO1 (ADC1) |
+| Servo SG90 | signal (orange) | GPIO21, and 10 kΩ to GND |
+| | red / brown | 5V (never 3V3) / GND, with 470–1000 µF across them near the servo |
 | Mains sensor PC817C (optional) | 1 anode / 2 cathode | UPS input +5V through 1 kΩ / UPS GND |
 | | 3 emitter / 4 collector | GND / GPIO13, and 3V3 through 4.7 kΩ |
 
 Set the HC-SR501 jumper to **L** and turn its **Time** potentiometer to the minimum. The firmware reacts when OUT goes from low to high, so while OUT stays high it misses new movement: in **H** mode every movement prolongs the signal, and at the maximum Time setting it lasts for minutes. Follow the pin labels on the sensor board (they may be under the lens), since the pin order varies, and give it about a minute to warm up after power-on.
 
 The transistor lets the firmware dim the screen in the dark: the LED pin is the plus of the backlight and may draw more current than a GPIO can safely give. A low level on GPIO2 turns the backlight on; the 10 kΩ resistor keeps it off until the firmware starts. Check the transistor's pinout in its datasheet, since it varies between manufacturers. An NPN transistor such as the 2N2222 does not fit this circuit. **The breadboard build has no transistor yet**: LED goes straight to 3V3 and the screen stays at full brightness. Never connect LED to 3V3 and to the transistor at the same time, or dimming will not work.
+
+The servo raises the head for a conversation, a ringing timer, a joke or a notice, keeps it level when idle and lowers it when Alexa sleeps. The motion sensor is ignored while the head moves and for 3 s after, because it sees its own movement. If the head turns the wrong way or is not level, change `SERVO_DIRECTION` and `SERVO_CENTER_US` in `firmware/components/servo/servo.c`. Without the servo everything else works the same.
 
 The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor across the amplifier's VIN and GND.
 
@@ -170,6 +175,7 @@ The protocol core is tested by replaying real Gemini Live sessions; the state ma
 cd firmware/components/live/test/host && cmake -S . -B build && cmake --build build && ./build/test_live
 cd firmware/components/conversation/test/host && cmake -S . -B build && cmake --build build && ./build/test_conversation
 cd firmware/components/ambient/test/host && cmake -S . -B build && cmake --build build && ./build/test_ambient
+cd firmware/components/head/test/host && cmake -S . -B build && cmake --build build && ./build/test_head
 cd firmware/components/weather/test/host && cmake -S . -B build && cmake --build build && ./build/test_weather
 ```
 
@@ -202,6 +208,7 @@ cd tools/llm-eval
 | Weather: forecast for home from Open-Meteo for now, today, tomorrow and the day after, short summary on screen | done (fifth slice) |
 | Light sensor: jokes at night while the light is on, a sleeping face in the dark | works on the board: sleeps in the dark, awake with a lamp on; night jokes not yet checked |
 | Backup power: battery icon, spoken notices when mains goes out and comes back, answers about power, last outage kept across reboots | firmware part checked on the board with a simulated outage; the UPS and the sensor are not connected yet |
+| Moving head: up for a conversation, level when idle, down when asleep | firmware done (servo on GPIO21); the servo and the enclosure are not built yet |
 | Screen brightness by room light | firmware done (PWM on GPIO2); needs a transistor in the backlight line, until then the screen stays at full brightness |
 
 ## Privacy

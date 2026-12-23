@@ -75,7 +75,7 @@ SG90 помаранчевий ── GPIO21, і 10 кОм до GND
 
 - Новий чистий модуль `components/head` (без заліза, з тестами на комп'ютері): на вхід — обставини з таблиці й час; на вихід — кут, чи подавати імпульси, чи не зважати на датчик руху.
 - `components/servo`: MCPWM, 50 Гц, GPIO21; кут → мікросекунди; ввімкнути й вимкнути імпульси.
-- `main/app.c`: окрема `head_task` раз на 20 мс, бо `motion_task` стоїть, поки звучить Жарт. Обставини: `device_busy()`, `mot.joking`, `notice_playing`, `surprise_shown`, показаний Сон (зараз локальна `asleep_shown` у `light_task`), Тихі години й `room_lit`. `motion_task` пропускає фронти GPIO14, поки модуль так каже.
+- `main/app.c`: окрема `head_task` раз на 20 мс, бо `motion_task` стоїть, поки звучить Жарт. Її стек — у PSRAM: внутрішньої пам'яті ледь вистачає на задачу WebSocket. Обставини: `device_busy()`, `mot.joking`, `notice_playing`, `surprise_shown`, показаний Сон (зараз локальна `asleep_shown` у `light_task`), Тихі години й `room_lit`. `motion_task` пропускає фронти GPIO14, поки модуль так каже.
 - Документи: GLOSSARY.md, README.md (деталі, з'єднання, стан), firmware/README.md, `docs/images/wiring.svg`.
 
 ## Константи
