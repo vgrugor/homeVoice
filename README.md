@@ -52,6 +52,7 @@ flowchart LR
     esp -->|"HTTPS: forecast for home"| meteo[Open-Meteo]
     esp -->|"HTTP, home network"| lights[Outdoor lights board]
     esp -->|SPI| lcd[ST7735S display]
+    esp -->|PWM| servo[SG90 servo: tilts the head]
 ```
 
 1. The board listens for the wake word **"Alexa"** on its own, without the internet.
