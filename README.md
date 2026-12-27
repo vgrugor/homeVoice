@@ -122,7 +122,15 @@ The speaker connects to the amplifier's `+` and `−` outputs; put the capacitor
 
 On clone boards with USB ports labelled **COM** and **USB** (YD-ESP32-S3), the `5V` pin is not powered from USB until the **IN-OUT** solder pads next to the connectors are bridged. Without that the amplifier stays silent and the motion sensor has no power. Once bridged, never feed the `5V` pin from another supply while USB is connected. Powering the device from the UPS needs the opposite: these pads open (see below).
 
-**Perfboard.** Layout for an 18×24-hole board (2.54 mm pitch) with solder-bridge traces: [component side](docs/images/perfboard-top.svg), [solder side](docs/images/perfboard-bottom.svg). The resistors, Q1 and the optocoupler sit under the ESP32, which goes into sockets. C1 serves the amplifier; C2 serves both the UPS input and the servo.
+**Perfboard.** Layout for an 18×24-hole board (2.54 mm pitch) with solder-bridge traces. The resistors, Q1 and the optocoupler sit under the ESP32, which goes into sockets. C1 serves the amplifier; C2 serves both the UPS input and the servo. Holes are named by column and row, for example `5-V`.
+
+Component side, top view:
+
+![Perfboard layout, component side](docs/images/perfboard-top.svg)
+
+Solder side, mirrored as you see it with the board flipped left to right:
+
+![Perfboard layout, solder side](docs/images/perfboard-bottom.svg)
 
 **Backup power (optional).** The LX-2BUPS is mounted inside the enclosure, separately from the perfboard, and feeds the 5 V rail of the perfboard: the ESP32's `5V` pin, the amplifier, the servo and the other 5 V modules each take power from that rail. **Remove the solder from the IN-OUT pads before the first power-up.** Put the 1000 µF capacitor across 5V and GND where the wires enter the perfboard; solder short 0.5 mm² wires straight into the perfboard and check the polarity with a multimeter first, since nothing protects the modules from reversed polarity. Leave ventilation holes near it, since it warms up while charging, and keep the cells removable. The LX-2BUPS is also sold in 9 V and 12 V versions, so measure the output before connecting it.
 
